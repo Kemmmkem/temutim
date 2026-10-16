@@ -1,0 +1,4 @@
+{
+  "functions": [{"source": "functions", "codebase": "temutim-email-verification", "ignore": ["node_modules", "*.test.cjs", ".env*", "*.log"]}],
+  "firestore": [{"database": "temutim-otp", "rules": "firestore.otp.rules", "indexes": "firestore.otp.indexes.json"}]
+}

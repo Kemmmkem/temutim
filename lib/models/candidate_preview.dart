@@ -1,0 +1,151 @@
+// Local, fictional design fixtures. Never stored as accounts or invitations.
+class CandidatePreview {
+  const CandidatePreview({
+    required this.id,
+    required this.name,
+    required this.initials,
+    required this.programme,
+    required this.score,
+    required this.skills,
+    required this.skillWidths,
+    required this.reason,
+    required this.experience,
+    required this.portfolio,
+    required this.hasCompetitionExperience,
+  });
+  final String id, name, initials, programme, reason, experience, portfolio;
+  final int score;
+  final List<String> skills;
+  final List<double> skillWidths;
+  final bool hasCompetitionExperience;
+  bool relevantTo(Iterable<String> needed) {
+    final normalized = needed.map((s) => s.trim().toLowerCase()).toSet();
+    return skills.any((s) => normalized.contains(s.trim().toLowerCase()));
+  }
+}
+
+const candidateExamples = <String, List<CandidatePreview>>{
+  "Business": [
+    CandidatePreview(
+      id: "Business-Ardi",
+      name: "Ardi Pratama",
+      initials: "AP",
+      programme: "Manajemen · UPI",
+      score: 94,
+      skills: ["Analisis bisnis", "Pitching"],
+      skillWidths: [122, 90],
+      reason: "Analisis kasus dan pitching melengkapi peran riset dalam contoh kebutuhan tim.",
+      experience: "Finalis business case kampus.",
+      portfolio: "Contoh pitch deck dan analisis pasar.",
+      hasCompetitionExperience: true,
+    ),
+    CandidatePreview(
+      id: "Business-Salsa",
+      name: "Salsa Amalia",
+      initials: "SA",
+      programme: "Ilmu Komunikasi · UPI",
+      score: 88,
+      skills: ["Pitching", "Riset"],
+      skillWidths: [90, 66],
+      reason: "Pengalaman presentasi mendukung penyampaian solusi bisnis tim.",
+      experience: "Presenter dalam proyek kelas.",
+      portfolio: "Contoh materi presentasi strategi.",
+      hasCompetitionExperience: false,
+    ),
+    CandidatePreview(
+      id: "Business-Bima",
+      name: "Bima Ramadhan",
+      initials: "BR",
+      programme: "Akuntansi · UPI",
+      score: 81,
+      skills: ["Riset", "Analisis data"],
+      skillWidths: [66, 112],
+      reason: "Analisis data dapat membantu pengujian gagasan, tetapi pitching perlu dilengkapi.",
+      experience: "Proyek analisis data perkuliahan.",
+      portfolio: "Contoh laporan analisis keuangan.",
+      hasCompetitionExperience: false,
+    ),
+  ],
+  "Tech": [
+    CandidatePreview(
+      id: "Tech-Raka",
+      name: "Raka Pradana",
+      initials: "RP",
+      programme: "Ilmu Komputer · UPI",
+      score: 94,
+      skills: ["Pemrograman", "Desain"],
+      skillWidths: [124, 78],
+      reason: "Pemrograman dan desain mendukung pembuatan prototype dari hasil riset pengguna.",
+      experience: "Finalis hackathon kampus.",
+      portfolio: "Contoh prototype aplikasi edukasi.",
+      hasCompetitionExperience: true,
+    ),
+    CandidatePreview(
+      id: "Tech-Dina",
+      name: "Dina Maharani",
+      initials: "DM",
+      programme: "Pend. Multimedia · UPI",
+      score: 88,
+      skills: ["Desain", "Riset"],
+      skillWidths: [78, 66],
+      reason: "Desain antarmuka dan riset membantu menerjemahkan masalah menjadi alur produk.",
+      experience: "Desainer dalam proyek kelas.",
+      portfolio: "Contoh studi kasus desain UI/UX.",
+      hasCompetitionExperience: false,
+    ),
+    CandidatePreview(
+      id: "Tech-Fajar",
+      name: "Fajar Ramadhan",
+      initials: "FR",
+      programme: "Pend. Ilmu Komputer · UPI",
+      score: 81,
+      skills: ["Riset", "Analisis data"],
+      skillWidths: [66, 112],
+      reason: "Analisis data mendukung validasi masalah; tim masih membutuhkan pembuat prototype.",
+      experience: "Proyek olah data perkuliahan.",
+      portfolio: "Contoh notebook analisis data.",
+      hasCompetitionExperience: false,
+    ),
+  ],
+  "Research": [
+    CandidatePreview(
+      id: "Research-Nisa",
+      name: "Nisa Aulia",
+      initials: "NA",
+      programme: "Pend. Biologi · UPI",
+      score: 94,
+      skills: ["Penulisan", "Presentasi"],
+      skillWidths: [96, 102],
+      reason: "Penulisan dan presentasi melengkapi kajian literatur dalam contoh kebutuhan tim.",
+      experience: "Finalis karya ilmiah kampus.",
+      portfolio: "Contoh naskah karya ilmiah.",
+      hasCompetitionExperience: true,
+    ),
+    CandidatePreview(
+      id: "Research-Iqbal",
+      name: "Iqbal Maulana",
+      initials: "IM",
+      programme: "Pend. Bahasa · UPI",
+      score: 88,
+      skills: ["Penulisan", "Riset"],
+      skillWidths: [96, 66],
+      reason: "Penulisan terstruktur membantu mengembangkan gagasan menjadi naskah ilmiah.",
+      experience: "Penulis laporan proyek kelas.",
+      portfolio: "Contoh artikel kajian literatur.",
+      hasCompetitionExperience: false,
+    ),
+    CandidatePreview(
+      id: "Research-Putri",
+      name: "Putri Anindya",
+      initials: "PA",
+      programme: "Statistika · UPI",
+      score: 81,
+      skills: ["Riset", "Analisis data"],
+      skillWidths: [66, 112],
+      reason: "Pengolahan data memperkuat temuan; tim masih perlu melengkapi penulisan dan presentasi.",
+      experience: "Proyek statistik perkuliahan.",
+      portfolio: "Contoh laporan olah data penelitian.",
+      hasCompetitionExperience: false,
+    ),
+  ],
+};

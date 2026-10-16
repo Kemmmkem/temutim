@@ -1,0 +1,45 @@
+// Candidate rules only. Review/merge with existing rules before deployment.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('^[^ @]+@upi[.]edu$');
+    }
+    function portfolioValid(p, uid) {
+      return p == null || (p is map
+        && p.keys().hasAll(['path','name','size','contentType'])
+        && p.keys().hasOnly(['path','name','size','contentType'])
+        && p.path is string && p.path.matches('^portfolios/' + uid + '/[0-9a-f]{32}$')
+        && p.name is string && p.name.size() > 0 && p.name.size() <= 160
+        && p.size is int && p.size > 0 && p.size <= 10485760
+        && p.contentType in ['application/pdf','image/jpeg','image/png']);
+    }
+    function profileValid(d, uid) {
+      return d.keys().hasAll(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
+        && d.schemaVersion == 1
+        && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 100
+        && d.nim is string && d.nim.matches('^[0-9]{5,20}$')
+        && d.programStudyId in ['bisnis-digital','kewirausahaan','desain-produk-industri','pgsd','pgpaud']
+        && d.skillIds is list && d.skillIds.size() >= 1 && d.skillIds.size() <= 6
+        && d.skillIds.toSet().size() == d.skillIds.size()
+        && d.skillIds.toSet().hasOnly(['riset','desain','pitching','penulisan','pemrograman','analisis-data'])
+        && d.interestIds is list && d.interestIds.size() >= 1 && d.interestIds.size() <= 4
+        && d.interestIds.toSet().size() == d.interestIds.size()
+        && d.interestIds.toSet().hasOnly(['business-case','karya-ilmiah','hackathon','desain-ui-ux'])
+        && d.experience is string && d.experience.size() <= 2000
+        && portfolioValid(d.portfolio, uid)
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    match /users/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && profileValid(request.resource.data,uid)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owner(uid) && profileValid(request.resource.data,uid)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow list, delete: if false;
+    }
+  }
+}

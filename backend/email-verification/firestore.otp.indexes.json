@@ -1,0 +1,4 @@
+{
+  "indexes": [],
+  "fieldOverrides": [{"collectionGroup": "emailCodes", "fieldPath": "deleteAfter", "ttl": true, "indexes": []}]
+}
