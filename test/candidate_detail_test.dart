@@ -156,14 +156,14 @@ void main() {
       expect(find.byType(CandidateDetailPage), findsOneWidget);
       await tester.tap(find.text('Kembali ke profil'));
       await tester.pumpAndSettle();
-      expect(find.text('Menunggu jawaban · simulasi'), findsOneWidget);
+      expect(find.text('Lihat undangan'), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(
               find.byKey(const ValueKey('candidate-invite')),
             )
             .onPressed,
-        isNull,
+        isNotNull,
       );
       expect(
         find.textContaining('Kandidat belum menjadi anggota tim.'),
@@ -202,7 +202,7 @@ void main() {
       await tester.ensureVisible(entry);
       await tester.tap(entry);
       await tester.pumpAndSettle();
-      expect(find.text('Menunggu jawaban · simulasi'), findsOneWidget);
+      expect(find.text('Lihat undangan'), findsOneWidget);
     },
   );
   testWidgets(
@@ -273,12 +273,22 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('home-detail-Business')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bentuk Tim'));
+      await tester.tap(find.text('Cari tim'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('team-name')),
         'Tim Rute',
       );
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('team-member-tab-1')),
+      );
+      await tester.tap(find.byKey(const ValueKey('team-member-tab-1')));
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('team-skill-Riset')),
+      );
+      await tester.tap(find.byKey(const ValueKey('team-skill-Riset')));
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('team-save')));
       await tester.pumpAndSettle();

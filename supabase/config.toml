@@ -1,0 +1,34 @@
+project_id = "temutim"
+
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+major_version = 17
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["temutim://auth-callback", "https://temutim-5b2f5.web.app", "https://cbuhcfezsheyixdlzffn.supabase.co/functions/v1/email-verified"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+double_confirm_changes = true
+secure_password_change = true
+
+[functions.email-verified]
+verify_jwt = false
+
+[functions.email-verification-status]
+verify_jwt = false

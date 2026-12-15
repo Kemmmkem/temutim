@@ -10,13 +10,14 @@ void main() {
       skillIds: ['riset'],
       interestIds: ['hackathon'],
       experience: 'Lama',
+      certificate: {'name': 'sertifikat-lama.pdf'},
       portfolio: {'name': 'lama.pdf'},
     );
     const edits = StudentProfile(
       fullName: 'Nadia',
       nim: '2301847',
       programStudyId: 'pgpaud',
-      draftFields: ['programStudyId', 'experience', 'portfolio'],
+      draftFields: ['programStudyId', 'experience', 'certificate', 'portfolio'],
     );
     final restored = StudentProfile.fromJson(edits.toDraftJson());
     final merged = restored.mergeDraftOver(server);
@@ -24,6 +25,7 @@ void main() {
     expect(merged.skillIds, ['riset']);
     expect(merged.interestIds, ['hackathon']);
     expect(merged.experience, '');
+    expect(merged.certificate, isNull);
     expect(merged.portfolio, isNull);
     expect(merged.toJson().containsKey('draftFields'), isFalse);
   });
@@ -32,6 +34,7 @@ void main() {
       fullName: 'Nadia',
       nim: '2301847',
       experience: 'Penelitian',
+      certificate: {'name': 'sertifikat.pdf'},
       portfolio: {'name': 'hasil.pdf'},
     );
     final legacy = StudentProfile.fromJson({
@@ -42,6 +45,7 @@ void main() {
     final merged = legacy.mergeDraftOver(server);
     expect(merged.fullName, 'Nadia Putri');
     expect(merged.experience, 'Penelitian');
+    expect(merged.certificate?['name'], 'sertifikat.pdf');
     expect(merged.portfolio?['name'], 'hasil.pdf');
   });
 }

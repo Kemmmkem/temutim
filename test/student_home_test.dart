@@ -30,6 +30,7 @@ Future<void> openHome(
   StudentProfile profile = completeProfile,
   HomeTeam? team,
   VoidCallback? onProfile,
+  VoidCallback? onInvitations,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -41,6 +42,7 @@ Future<void> openHome(
       home: StudentHomePage(
         profile: profile,
         onProfile: onProfile ?? () {},
+        onInvitations: onInvitations,
         team: team,
       ),
     ),
@@ -49,6 +51,20 @@ Future<void> openHome(
 }
 
 void main() {
+  testWidgets('floating mail opens invitations from student home', (
+    tester,
+  ) async {
+    var opens = 0;
+    await openHome(tester, onInvitations: () => opens++);
+
+    final mail = find.byKey(const ValueKey('student-floating-invitations'));
+    expect(mail, findsOneWidget);
+    await tester.tap(mail);
+    await tester.pump();
+
+    expect(opens, 1);
+  });
+
   setUpAll(() async {
     await (FontLoader(
       'Manrope',
@@ -61,6 +77,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: StudentAreaPage(
+            preview: true,
             user: profileUser,
             repository: repo,
             drafts: MemoryDrafts(),
@@ -70,10 +87,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-Profil')));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit profil'));
+      await tester.pumpAndSettle();
       final editor = tester.state(find.byType(ProfilePage));
       await tester.tap(find.byKey(const ValueKey('nav-Beranda')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('home-avatar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit profil'));
       await tester.pumpAndSettle();
       expect(tester.state(find.byType(ProfilePage)), same(editor));
     },
@@ -85,6 +106,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: StudentAreaPage(
+            preview: true,
             user: profileUser,
             repository: repo,
             drafts: ThrowingClearDrafts(),
@@ -93,6 +115,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-Profil')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit profil'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('profile-save')));
       await tester.pumpAndSettle();
@@ -145,7 +169,7 @@ void main() {
     'Home uses saved name, no invented membership, filters and readable competition details',
     (tester) async {
       await openHome(tester);
-      expect(find.text('Halo, Zikri'), findsOneWidget);
+      expect(find.text('Mulai dari lombanya.'), findsOneWidget);
       expect(find.text('Belum ada tim'), findsOneWidget);
       expect(find.text('Tim Nusantara'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('home-filter-Teknologi')));
@@ -165,7 +189,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('30 Nov 2026'), findsWidgets);
       expect(find.text('Detail lomba'), findsOneWidget);
-      expect(find.text('Bentuk Tim'), findsOneWidget);
+      expect(find.text('Cari tim'), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing);
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
@@ -174,7 +198,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('home-invitations')));
       await tester.pumpAndSettle();
       expect(find.text('Undangan'), findsOneWidget);
-      await tester.tap(find.text('Tutup'));
+      await tester.tap(find.byTooltip('Kembali dari undangan'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
@@ -186,7 +210,7 @@ void main() {
     await openHome(tester, onProfile: () => opens++);
     final nav = find.byKey(const ValueKey('student-navigation'));
     final before = tester.getTopLeft(nav);
-    await tester.tap(find.text('Jelajahi lomba'));
+    await tester.tap(find.byKey(const ValueKey('home-hero')));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Cari nama lomba'), findsOneWidget);
     expect(find.text('Mulai dari lombanya.'), findsOneWidget);
@@ -211,6 +235,7 @@ void main() {
         MaterialApp(
           theme: ThemeData(fontFamily: 'Manrope'),
           home: StudentAreaPage(
+            preview: true,
             user: profileUser,
             repository: repo,
             drafts: drafts,
@@ -218,25 +243,30 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Halo, Zikri'), findsOneWidget);
+      expect(find.text('Mulai dari lombanya.'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('nav-Profil')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit profil'));
       await tester.pumpAndSettle();
       repo.fail = true;
       await tester.tap(find.byKey(const ValueKey('profile-save')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('profile-save')), findsOneWidget);
-      expect(find.text('Halo, Zikri'), findsNothing);
+      expect(find.text('Mulai dari lombanya.'), findsNothing);
       repo.fail = false;
       repo.pending = Completer<void>();
       await tester.tap(find.byKey(const ValueKey('profile-save')));
       await tester.pump();
-      expect(find.text('Halo, Zikri'), findsNothing);
+      expect(find.text('Mulai dari lombanya.'), findsNothing);
       repo.pending!.complete();
       await tester.pump();
-      expect(find.text('Halo, Zikri'), findsNothing);
+      expect(find.text('Mulai dari lombanya.'), findsNothing);
       drafts.pendingClear!.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Halo, Zikri'), findsOneWidget);
+      expect(find.text('Profil'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('nav-Beranda')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mulai dari lombanya.'), findsOneWidget);
       expect(repo.saves, 2);
     },
   );

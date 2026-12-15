@@ -5,6 +5,12 @@ import 'package:flutter/services.dart';
 
 import '../models/candidate_preview.dart';
 import '../models/team_need.dart';
+import '../models/preview_invitations.dart';
+import '../services/team_repository.dart';
+import '../services/team_candidate_repository.dart';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../widgets/student_navigation.dart';
 import 'candidate_detail_page.dart';
 
@@ -22,8 +28,17 @@ enum RecommendationDestination {
 }
 
 class CandidateRecommendationsPage extends StatefulWidget {
-  const CandidateRecommendationsPage({super.key, required this.need});
+  const CandidateRecommendationsPage({
+    super.key,
+    required this.need,
+    this.invitationSession,
+    this.teams,
+    this.liveCandidates = false,
+  });
   final TeamNeed need;
+  final InvitationPreviewSession? invitationSession;
+  final TeamWorkspace? teams;
+  final bool liveCandidates;
   @override
   State<CandidateRecommendationsPage> createState() =>
       _CandidateRecommendationsPageState();
@@ -33,22 +48,76 @@ class _CandidateRecommendationsPageState
     extends State<CandidateRecommendationsPage> {
   final _scroll = ScrollController();
   String _filter = 'Semua';
+  int _selectedMember = 1;
   bool _openingProfile = false;
-  final _pendingCandidates = <String>{};
+  bool _loadingCandidates = true;
+  String? _candidateError;
+  List<CandidatePreview> _candidates = const [];
+  late final _invitations =
+      widget.invitationSession ?? InvitationPreviewSession();
+  @override
+  void initState() {
+    super.initState();
+    if (widget.liveCandidates) {
+      _loadCandidates();
+    } else {
+      _candidates = candidateExamples[widget.need.competitionId] ?? const [];
+      _loadingCandidates = false;
+    }
+  }
+
+  Future<void> _loadCandidates() async {
+    setState(() {
+      _loadingCandidates = true;
+      _candidateError = null;
+    });
+    try {
+      final candidates = await TeamCandidateRepository(
+        client: Supabase.instance.client,
+      ).load(widget.need.competitionId);
+      if (!mounted) return;
+      setState(() {
+        _candidates = candidates;
+        _loadingCandidates = false;
+      });
+    } on TeamCandidateProblem catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _candidateError = error.message;
+        _loadingCandidates = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _candidateError = 'Pencarian profil belum tersedia. Coba lagi.';
+        _loadingCandidates = false;
+      });
+    }
+  }
+
+  TeamNeed get _activeNeed => widget.need.forMember(_selectedMember);
+
+  Set<String> get _requiredSkills => _activeNeed.skills.toSet();
+
   List<CandidatePreview> get _shown =>
-      (candidateExamples[widget.need.competitionId] ??
-              const <CandidatePreview>[])
+      (_candidates
+          .where((candidate) => candidate.isVisibleRecommendation(_activeNeed))
           .where(
             (candidate) => switch (_filter) {
-              'Skill relevan' => candidate.relevantTo(widget.need.skills),
-              'Pengalaman lomba' => candidate.hasCompetitionExperience,
+              'Skill relevan' => candidate.relevantTo(_requiredSkills),
+              'Pengalaman tercatat' => candidate.hasCompetitionExperience,
               _ => true,
             },
           )
-          .toList();
+          .toList()
+        ..sort(
+          (a, b) =>
+              b.matchScore(_activeNeed).compareTo(a.matchScore(_activeNeed)),
+        ));
   @override
   void dispose() {
     _scroll.dispose();
+    if (widget.invitationSession == null) _invitations.dispose();
     super.dispose();
   }
 
@@ -76,6 +145,11 @@ class _CandidateRecommendationsPageState
   void _select(String filter) {
     if (_filter == filter) return;
     setState(() => _filter = filter);
+  }
+
+  void _selectMember(int member) {
+    if (_selectedMember == member) return;
+    setState(() => _selectedMember = member);
   }
 
   Widget _chips(CandidatePreview candidate, double s) => Wrap(
@@ -109,10 +183,10 @@ class _CandidateRecommendationsPageState
         context,
         MaterialPageRoute<String>(
           builder: (_) => CandidateDetailPage(
-            candidate: candidate,
-            need: widget.need,
-            previewPending: _pendingCandidates.contains(candidate.id),
-            onPreviewSent: () => _pendingCandidates.add(candidate.id),
+            candidate: candidate.withMatch(_activeNeed),
+            need: _activeNeed,
+            invitationSession: _invitations,
+            teams: widget.teams,
           ),
         ),
       );
@@ -128,11 +202,7 @@ class _CandidateRecommendationsPageState
   Widget _candidate(CandidatePreview candidate, double s) => Container(
     key: ValueKey('candidate-${candidate.id}'),
     padding: EdgeInsets.all(16 * s),
-    decoration: BoxDecoration(
-      border: Border.all(color: homeBorder),
-      borderRadius: BorderRadius.circular(20 * s),
-      color: Colors.white,
-    ),
+    decoration: homeCardDecoration(large: true),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -177,7 +247,7 @@ class _CandidateRecommendationsPageState
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '${candidate.score}/100',
+                      '${candidate.matchScore(_activeNeed)}/100',
                       textAlign: TextAlign.right,
                       style: _text(
                         18,
@@ -188,7 +258,7 @@ class _CandidateRecommendationsPageState
                       ),
                     ),
                     Text(
-                      'skor contoh',
+                      'cakupan kebutuhan',
                       textAlign: TextAlign.right,
                       style: _text(12, 18, s, color: homeMuted),
                     ),
@@ -206,7 +276,19 @@ class _CandidateRecommendationsPageState
           style: _text(13, 20, s, weight: FontWeight.w600),
         ),
         SizedBox(height: 6 * s),
-        Text(candidate.reason, style: _text(14, 22, s)),
+        Text(candidate.matchReason(_activeNeed), style: _text(14, 22, s)),
+        if (candidate.missingSkills(_activeNeed).isNotEmpty) ...[
+          SizedBox(height: 8 * s),
+          Text(
+            'Belum tercantum di profil kandidat',
+            style: _text(12, 18, s, color: homeMuted, weight: FontWeight.w600),
+          ),
+          SizedBox(height: 4 * s),
+          Text(
+            candidate.missingSkills(_activeNeed).join(' · '),
+            style: _text(12, 18, s, color: homeRed),
+          ),
+        ],
         SizedBox(height: 12 * s),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,7 +382,12 @@ class _CandidateRecommendationsPageState
                     children: [
                       Text(
                         'Temukan rekan tim.',
-                        style: _text(28, 36, s, weight: FontWeight.w600),
+                        style: _text(
+                          28,
+                          36,
+                          s,
+                          weight: FontWeight.w700,
+                        ).copyWith(fontFamily: 'Inter'),
                       ),
                       SizedBox(height: 8 * s),
                       Text(
@@ -344,7 +431,7 @@ class _CandidateRecommendationsPageState
                                   ),
                                   SizedBox(height: 6 * s),
                                   Text(
-                                    'Kebutuhan tim:\n${widget.need.skills.join(' · ')}',
+                                    'Kebutuhan Anggota $_selectedMember\n${_activeNeed.skills.join(' · ')}',
                                     style: _text(
                                       12,
                                       18,
@@ -359,8 +446,63 @@ class _CandidateRecommendationsPageState
                         ),
                       ),
                       SizedBox(height: 16 * s),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (
+                              var member = 1;
+                              member <= widget.need.additionalMembers;
+                              member++
+                            ) ...[
+                              if (member > 1) SizedBox(width: 8 * s),
+                              Semantics(
+                                selected: _selectedMember == member,
+                                button: true,
+                                child: Material(
+                                  color: _selectedMember == member
+                                      ? homeRed
+                                      : homePink,
+                                  borderRadius: BorderRadius.circular(18 * s),
+                                  child: InkWell(
+                                    key: ValueKey(
+                                      'recommendation-member-$member',
+                                    ),
+                                    onTap: () => _selectMember(member),
+                                    borderRadius: BorderRadius.circular(18 * s),
+                                    child: Container(
+                                      constraints: BoxConstraints(
+                                        minHeight: 36 * s,
+                                      ),
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 16 * s,
+                                        vertical: 9 * s,
+                                      ),
+                                      child: Text(
+                                        'Anggota $member',
+                                        style: _text(
+                                          12,
+                                          18,
+                                          s,
+                                          color: _selectedMember == member
+                                              ? Colors.white
+                                              : homeRed,
+                                          weight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: 12 * s),
                       Text(
-                        'Data & skor contoh · bukan hasil AI.',
+                        widget.liveCandidates
+                            ? 'Profil mahasiswa tersimpan · diurutkan menurut kecocokan skill, bukan hasil AI.'
+                            : 'Data kandidat contoh · diurutkan menurut kecocokan skill, bukan hasil AI.',
                         style: _text(12, 18, s, color: homeMuted),
                       ),
                       SizedBox(height: 16 * s),
@@ -371,7 +513,7 @@ class _CandidateRecommendationsPageState
                             for (final filter in [
                               ('Semua', 62.0),
                               ('Skill relevan', 104.0),
-                              ('Pengalaman lomba', 152.0),
+                              ('Pengalaman tercatat', 154.0),
                             ]) ...[
                               if (filter.$1 != 'Semua') SizedBox(width: 8 * s),
                               Semantics(
@@ -419,7 +561,62 @@ class _CandidateRecommendationsPageState
                         ),
                       ),
                       SizedBox(height: 16 * s),
-                      if (shown.isEmpty)
+                      if (_loadingCandidates)
+                        Container(
+                          key: const ValueKey('candidate-loading'),
+                          padding: EdgeInsets.all(24 * s),
+                          decoration: BoxDecoration(
+                            color: homeSurface,
+                            borderRadius: BorderRadius.circular(20 * s),
+                          ),
+                          child: Column(
+                            children: [
+                              SizedBox(
+                                width: 24 * s,
+                                height: 24 * s,
+                                child: const CircularProgressIndicator(),
+                              ),
+                              SizedBox(height: 12 * s),
+                              Text(
+                                'Memuat profil mahasiswa…',
+                                style: _text(13, 20, s, color: homeMuted),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (_candidateError != null)
+                        Container(
+                          key: const ValueKey('candidate-error'),
+                          padding: EdgeInsets.all(20 * s),
+                          decoration: BoxDecoration(
+                            color: homeSurface,
+                            borderRadius: BorderRadius.circular(20 * s),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Belum bisa memuat profil mahasiswa.',
+                                style: _text(
+                                  16,
+                                  24,
+                                  s,
+                                  weight: FontWeight.w600,
+                                ),
+                              ),
+                              SizedBox(height: 8 * s),
+                              Text(
+                                _candidateError!,
+                                style: _text(14, 22, s, color: homeMuted),
+                              ),
+                              TextButton(
+                                onPressed: _loadCandidates,
+                                child: const Text('Coba lagi'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (shown.isEmpty)
                         Container(
                           key: const ValueKey('candidate-empty'),
                           padding: EdgeInsets.all(20 * s),
@@ -431,7 +628,7 @@ class _CandidateRecommendationsPageState
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'Belum ada kandidat contoh yang sesuai.',
+                                'Belum ada kandidat relevan untuk Anggota $_selectedMember.',
                                 style: _text(
                                   16,
                                   24,
@@ -441,12 +638,18 @@ class _CandidateRecommendationsPageState
                               ),
                               SizedBox(height: 8 * s),
                               Text(
-                                'Coba filter Semua atau ubah skill kebutuhan timmu.',
+                                'Kandidat akan muncul setelah mahasiswa lain menyimpan profil. Pastikan skill Anggota $_selectedMember sudah sesuai.',
                                 style: _text(14, 22, s, color: homeMuted),
                               ),
                               TextButton(
-                                onPressed: () => _select('Semua'),
-                                child: const Text('Tampilkan semua contoh'),
+                                onPressed: widget.liveCandidates
+                                    ? _loadCandidates
+                                    : () => _select('Semua'),
+                                child: Text(
+                                  widget.liveCandidates
+                                      ? 'Muat ulang profil'
+                                      : 'Tampilkan semua contoh',
+                                ),
                               ),
                             ],
                           ),
@@ -458,7 +661,7 @@ class _CandidateRecommendationsPageState
                         ],
                       SizedBox(height: 20 * s),
                       Text(
-                        'Skor contoh belum dihitung dari kebutuhanmu dan tidak menunjukkan peluang menang. Filter Skill relevan memakai skill kebutuhan timmu.',
+                        'Persentase menunjukkan kecocokan skill untuk Anggota $_selectedMember. Ini bukan prediksi peluang menang.',
                         style: _text(12, 18, s, color: homeMuted),
                       ),
                     ],

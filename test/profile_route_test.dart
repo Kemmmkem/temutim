@@ -18,6 +18,7 @@ void main() {
         theme: ThemeData(fontFamily: 'Manrope'),
         home: AccountSessionPage(
           service: LocalAccounts(),
+          preview: true,
           user: const AccountUser(
             uid: 'test-student',
             email: 'nadia@upi.edu',
@@ -29,9 +30,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Lengkapi profil'), findsOneWidget);
-    await tester.ensureVisible(find.text('Lengkapi profil'));
-    await tester.tap(find.text('Lengkapi profil'));
+    expect(find.text('Selanjutnya'), findsOneWidget);
+    await tester.ensureVisible(find.text('Selanjutnya'));
+    await tester.tap(find.text('Selanjutnya'));
     await tester.pumpAndSettle();
     expect(
       find.text(

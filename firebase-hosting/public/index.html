@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#970027">
+  <title>Selamat datang di TemuTim</title>
+  <style>
+    :root{color-scheme:light;font-family:Inter,Manrope,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#211b1d;background:#fff7f8}
+    *{box-sizing:border-box}body{min-height:100vh;min-height:100svh;margin:0;display:grid;place-items:center;padding:24px;background:#fff7f8}
+    .screen{width:min(100%,430px);min-height:min(820px,calc(100svh - 48px));overflow:hidden;display:flex;flex-direction:column;border:1px solid #f0e4e7;border-radius:36px;background:#fff;box-shadow:0 24px 70px rgba(91,0,27,.16)}
+    .hero{position:relative;min-height:525px;padding:30px 28px 0;overflow:hidden;color:#fff;text-align:center;background:radial-gradient(circle at 112% -8%,rgba(255,255,255,.16) 0 24%,transparent 24.3%),radial-gradient(circle at -16% 106%,rgba(255,255,255,.08) 0 31%,transparent 31.3%),linear-gradient(155deg,#8f0028 0%,#c91e3d 52%,#f07870 100%)}
+    .hero:after{content:"";position:absolute;right:-105px;bottom:-145px;width:390px;height:390px;border:1px solid rgba(255,255,255,.09);border-radius:50%;box-shadow:0 0 0 42px rgba(255,255,255,.035),0 0 0 86px rgba(255,255,255,.025)}
+    .brand{position:relative;z-index:2;display:inline-flex;align-items:center;gap:9px;font-size:20px;font-weight:700}.brand svg{width:27px;height:27px}
+    .eyebrow{position:relative;z-index:2;margin:38px 0 9px;color:#ffdbe1;font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+    h1{position:relative;z-index:2;max-width:340px;margin:0 auto;font-size:clamp(32px,9vw,42px);line-height:1.08;letter-spacing:-.045em}
+    .mascot{position:absolute;z-index:2;left:50%;bottom:-9px;width:min(88%,350px);height:330px;translate:-50% 0;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 20px 24px rgba(71,0,22,.24))}
+    .content{position:relative;z-index:3;flex:1;margin-top:-26px;padding:34px 30px 28px;border-radius:30px 30px 0 0;background:#fff;text-align:center}
+    h2{margin:0;font-size:23px;line-height:1.3;letter-spacing:-.55px}.description{max-width:335px;margin:10px auto 0;color:#716a6d;font-size:14px;line-height:1.6}
+    .countdown{margin:20px 0 0;color:#989094;font-size:12px;line-height:1.5}
+    .back{width:100%;min-height:50px;margin-top:15px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:999px;color:#fff;background:linear-gradient(90deg,#a5002d,#d83b52);box-shadow:0 9px 20px rgba(190,24,58,.22);font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}.back:focus-visible{outline:3px solid #f4a1b1;outline-offset:3px}
+    @media(max-width:520px){body{padding:0;place-items:stretch}.screen{min-height:100svh;border:0;border-radius:0}.hero{min-height:520px}}
+    @media(max-height:760px){.hero{min-height:455px}.eyebrow{margin-top:24px}.mascot{width:290px;height:285px}}
+  </style>
+</head>
+<body>
+  <main class="screen">
+    <section class="hero">
+      <div class="brand">
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="5" y="18" width="26" height="14" rx="7" transform="rotate(-42 5 18)" stroke="currentColor" stroke-width="5"/><rect x="17" y="27" width="26" height="14" rx="7" transform="rotate(-42 17 27)" stroke="currentColor" stroke-width="5"/></svg>
+        <span>TemuTim</span>
+      </div>
+      <p class="eyebrow">Akun siap digunakan</p>
+      <h1>Selamat datang di TemuTim</h1>
+      <img class="mascot" src="https://temutim-upi.netlify.app/assets/assets/temutim/Joyful%20TemuTim%20Verification%20Robot.png" alt="Maskot TemuTim senang memegang ponsel dengan tanda verifikasi">
+    </section>
+    <section class="content" aria-labelledby="success-title">
+      <h2 id="success-title">Email kamu sudah berhasil diverifikasi</h2>
+      <p class="description">Akunmu sudah aktif. Masuk menggunakan email dan kata sandi yang baru saja kamu daftarkan.</p>
+      <p class="countdown" aria-live="polite">Kembali ke halaman Masuk dalam <strong id="seconds">5</strong> detik…</p>
+      <a class="back" href="https://temutim-upi.netlify.app/">Kembali ke Masuk</a>
+    </section>
+  </main>
+  <script>
+    (()=>{const destination="https://temutim-upi.netlify.app/";const seconds=document.getElementById("seconds");let remaining=5;const timer=window.setInterval(()=>{remaining-=1;seconds.textContent=String(Math.max(remaining,0));if(remaining<=0){window.clearInterval(timer);window.location.replace(destination)}},1000)})();
+  </script>
+  <script>
+    (() => {
+      const loginUrl = 'https://temutim-upi.netlify.app/?open=login';
+
+      for (const link of document.querySelectorAll('a[href="https://temutim-upi.netlify.app/"]')) {
+        link.href = loginUrl;
+      }
+
+      window.setTimeout(() => {
+        window.location.replace(loginUrl);
+      }, 4900);
+    })();
+  </script>
+</body>
+</html>

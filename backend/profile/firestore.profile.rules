@@ -16,20 +16,31 @@ service cloud.firestore {
         && p.size is int && p.size > 0 && p.size <= 10485760
         && p.contentType in ['application/pdf','image/jpeg','image/png']);
     }
+    function certificateValid(p, uid) {
+      return p == null || (p is map
+        && p.keys().hasAll(['path','name','size','contentType'])
+        && p.keys().hasOnly(['path','name','size','contentType'])
+        && p.path is string && p.path.matches('^certificates/' + uid + '/[0-9a-f]{32}$')
+        && p.name is string && p.name.size() > 0 && p.name.size() <= 160
+        && p.size is int && p.size > 0 && p.size <= 10485760
+        && p.contentType in ['application/pdf','image/jpeg','image/png']);
+    }
     function profileValid(d, uid) {
       return d.keys().hasAll(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
-        && d.keys().hasOnly(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','certificate','portfolio','createdAt','updatedAt'])
         && d.schemaVersion == 1
         && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 100
         && d.nim is string && d.nim.matches('^[0-9]{5,20}$')
         && d.programStudyId in ['bisnis-digital','kewirausahaan','desain-produk-industri','pgsd','pgpaud']
         && d.skillIds is list && d.skillIds.size() >= 1 && d.skillIds.size() <= 6
         && d.skillIds.toSet().size() == d.skillIds.size()
-        && d.skillIds.toSet().hasOnly(['riset','desain','pitching','penulisan','pemrograman','analisis-data'])
+        && d.skillIds.toSet().hasOnly(['pitching','analisis-bisnis','pemasaran','negosiasi','keuangan','manajemen-proyek','desain','desain-ui-ux','desain-grafis','branding','copywriting','prototyping','editing-video','pemrograman','frontend','backend','pengembangan-mobile','basis-data','ai-ml','riset','kajian-literatur','pengumpulan-data','analisis-data','statistika','penulisan'])
         && d.interestIds is list && d.interestIds.size() >= 1 && d.interestIds.size() <= 4
         && d.interestIds.toSet().size() == d.interestIds.size()
-        && d.interestIds.toSet().hasOnly(['business-case','karya-ilmiah','hackathon','desain-ui-ux'])
+        && d.interestIds.toSet().hasOnly(['business-case','karya-ilmiah','hackathon','desain-ui-ux','pkm','data-science','business-plan','esai','debat','inovasi-teknologi'])
         && d.experience is string && d.experience.size() <= 2000
+        && certificateValid(d.get('certificate', null), uid)
+        && (d.get('certificate', null) == null || d.experience.size() > 0)
         && portfolioValid(d.portfolio, uid)
         && d.createdAt is timestamp && d.updatedAt == request.time;
     }

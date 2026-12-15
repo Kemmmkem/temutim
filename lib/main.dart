@@ -6,10 +6,14 @@ import 'package:flutter/services.dart';
 
 import 'screens/onboarding.dart';
 import 'screens/account_startup.dart';
+import 'widgets/temutim_design_system.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp(initialPage: AccountStartupPage()));
+  final openLogin = Uri.base.queryParameters['open'] == 'login';
+  runApp(
+    MyApp(initialPage: AccountStartupPage(openLogin: openLogin)),
+  );
 }
 
 class MyApp extends StatelessWidget {
@@ -24,6 +28,13 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         fontFamily: 'Manrope',
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFCE263F)),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shadowColor: temutimCardShadowColor,
+          elevation: 1,
+          shape: temutimCardShape(),
+        ),
       ),
       home: initialPage ?? const PembukaTemuTim(),
     );

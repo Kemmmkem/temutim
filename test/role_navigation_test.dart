@@ -26,7 +26,7 @@ void main() {
           await tester.tap(find.text(role));
           await tester.pumpAndSettle();
           final title = role == 'Dosen'
-              ? 'Masuk sebagai dosen'
+              ? (login ? 'Masuk sebagai dosen' : 'Daftar sebagai dosen')
               : login
               ? 'Masuk ke TemuTim'
               : 'Daftar TemuTim';
@@ -95,6 +95,24 @@ void main() {
     expect(find.text('Pilih peranmu'), findsOneWidget);
   });
 
+  testWidgets('Layar daftar menyediakan jalur masuk Admin tanpa registrasi', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: 'Manrope'),
+        home: const RoleChoicePage(),
+      ),
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('admin-login-entry')));
+    await tester.tap(find.byKey(const ValueKey('admin-login-entry')));
+    await tester.pumpAndSettle();
+    expect(find.text('Masuk sebagai admin'), findsOneWidget);
+    expect(find.text('Daftar sebagai admin'), findsNothing);
+    expect(find.text('Email kampus'), findsOneWidget);
+    expect(find.text('Kata sandi'), findsOneWidget);
+  });
+
   testWidgets(
     'Kartu dan form tetap bisa dibuka di layar kecil dengan teks besar',
     (tester) async {
@@ -113,7 +131,7 @@ void main() {
       await tester.ensureVisible(find.text('Dosen'));
       await tester.tap(find.text('Dosen'));
       await tester.pumpAndSettle();
-      expect(find.text('Masuk sebagai dosen'), findsOneWidget);
+      expect(find.text('Daftar sebagai dosen'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

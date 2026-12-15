@@ -1,0 +1,18 @@
+{
+  "date": "2026-10-17",
+  "feature": "Inline lecturer calendar with explicit date range and weekly hours",
+  "redEvidence": "Initial new UI test failed because November 2026 inline calendar was absent",
+  "flutterTests": { "passed": 202, "log": "D:/AndroidTemp/temutim-inline-calendar-final-tests.log" },
+  "flutterAnalyze": { "result": "No issues found", "log": "D:/AndroidTemp/temutim-inline-calendar-final-analyze.log" },
+  "localFirestoreChecks": { "passed": 140, "legacyActivity": 34, "schema2Groups": 28, "schema3Schedule": 26, "lecturerEnrollment": 19, "teamNeeds": 33 },
+  "stressCase": "Both schema2 and schema3 accept5groups x6skills x100students within the expression budget",
+  "visualInspection": ["initial inline calendar", "second month", "commitment and mode fields"],
+  "review": "Focused read-only reviewer found no actionable P1/P2 findings",
+  "androidBuild": { "status": "success", "seconds": 97.8, "entryPoint": "lib/main.dart", "log": "D:/AndroidTemp/temutim-inline-calendar-build.log" },
+  "installation": "User explicitly authorized closing the old unsaved form. adb install -r succeeded; normal launcher retained lecturer session after one retry.",
+  "nativeVerification": "Normal Pengabdian flow with local unsaved draft:7students/one role, inline November/December calendars,2Nov–18Dec2026,11hours/week,Hybrid; review showed exact chosen values. Simpan kebutuhan was never tapped. Test draft discarded and app returned to Home.",
+  "rules": { "codeLines": 224, "plainTextCopy": "RULES-JADWAL-LENGKAP.txt", "sha256": "0CAA14A9D7BA192B5DD8C743D19DF2D77F5DC7986DEAECD533595785E5558279", "publication": "User confirmed successful Publish", "marker": "activityScheduleValid" },
+  "productionFixtureWrites": false,
+  "emulatorRestarted": false,
+  "committedOrPushed": false
+}

@@ -34,6 +34,7 @@ class MemoryProfiles implements ProfileRepository {
     AccountUser user,
     StudentProfile data,
     PortfolioSelection? file,
+    PortfolioSelection? certificateFile,
   ) async {
     saves++;
     submitted = data;
@@ -335,14 +336,12 @@ void main() {
       }
       await tester.tap(find.text('PGPAUD'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Pitching'));
       await tester.tap(find.text('Pitching'));
+      await tester.ensureVisible(find.text('Riset'));
       await tester.tap(find.text('Riset'));
       await tester.tap(find.text('Riset'));
-      await tester.drag(
-        find.byKey(const ValueKey('profile-scroll')),
-        const Offset(0, -250),
-      );
-      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Hackathon'));
       await tester.tap(find.text('Hackathon'));
       await tester.pump();
       expect(
@@ -395,6 +394,86 @@ void main() {
           .widget<FilledButton>(find.byKey(const ValueKey('profile-save')))
           .onPressed,
       isNotNull,
+    );
+  });
+  testWidgets('Expanded skills stay flat and stop at six selections', (
+    tester,
+  ) async {
+    const initialSkills = [
+      'pitching',
+      'analisis-bisnis',
+      'desain-ui-ux',
+      'pemrograman',
+      'riset',
+      'analisis-data',
+    ];
+    final drafts = MemoryDrafts()
+      ..value = const StudentProfile(
+        fullName: 'Nadia Putri',
+        nim: '2301847',
+        programStudyId: 'pgsd',
+        skillIds: initialSkills,
+        interestIds: ['business-case'],
+      );
+    await openProfile(tester, MemoryProfiles(), drafts: drafts);
+
+    for (final role in ['Hustler', 'Hipster', 'Hacker', 'Hound']) {
+      expect(find.text(role), findsNothing);
+    }
+    expect(find.text('Pilih maksimal 6 · Terpilih 6/6'), findsOneWidget);
+    expect(find.text('Pilih maksimal 4 · Terpilih 1/4'), findsOneWidget);
+    expect(find.text('AI/ML'), findsOneWidget);
+    expect(find.text('PKM'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('AI/ML'));
+    await tester.tap(find.text('AI/ML'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(drafts.value!.skillIds, initialSkills);
+  });
+
+  testWidgets('Certificate upload appears only after experience is entered', (
+    tester,
+  ) async {
+    await openProfile(tester, MemoryProfiles());
+
+    expect(find.text('Bukti pengalaman · opsional'), findsNothing);
+    final experience = find.byKey(const ValueKey('profile-experience'));
+    await tester.ensureVisible(experience);
+    await tester.enterText(experience, 'Finalis lomba tingkat kampus');
+    await tester.pump();
+
+    expect(find.text('Bukti pengalaman · opsional'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('profile-certificate-upload')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Sertifikat harus sesuai dengan pengalaman yang ditulis.'),
+      findsOneWidget,
+    );
+  });
+
+  test('A certificate requires matching experience text', () {
+    const base = StudentProfile(
+      fullName: 'Nadia Putri',
+      nim: '2301847',
+      programStudyId: 'pgsd',
+      skillIds: ['riset'],
+      interestIds: ['karya-ilmiah'],
+      certificate: {'name': 'sertifikat.pdf'},
+    );
+    expect(base.isComplete, isFalse);
+    expect(
+      const StudentProfile(
+        fullName: 'Nadia Putri',
+        nim: '2301847',
+        programStudyId: 'pgsd',
+        skillIds: ['riset'],
+        interestIds: ['karya-ilmiah'],
+        experience: 'Finalis lomba tingkat kampus',
+        certificate: {'name': 'sertifikat.pdf'},
+      ).isComplete,
+      isTrue,
     );
   });
 }

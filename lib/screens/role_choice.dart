@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/entry_style.dart';
+import '../widgets/temutim_design_system.dart';
 import 'account_entry.dart';
 
 class RoleChoicePage extends StatefulWidget {
@@ -22,10 +23,23 @@ class _RoleChoicePageState extends State<RoleChoicePage> {
     try {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => AccountEntryPage(
-            role: role,
-            register: !widget.loginMode && role == 'Mahasiswa',
-          ),
+          builder: (_) =>
+              AccountEntryPage(role: role, register: !widget.loginMode),
+        ),
+      );
+    } finally {
+      _opening = false;
+    }
+  }
+
+  Future<void> _openAdminLogin() async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              const AccountEntryPage(role: 'Admin', register: false),
         ),
       );
     } finally {
@@ -45,9 +59,9 @@ class _RoleChoicePageState extends State<RoleChoicePage> {
             text: TextSpan(
               text: 'Kolaborasi untuk\nsetiap peran.',
               style: TextStyle(
-                fontFamily: 'Manrope',
+                fontFamily: 'Inter',
                 fontSize: 28 * scale,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 height: 36 / 28,
                 letterSpacing: -0.8 * scale,
               ),
@@ -67,14 +81,12 @@ class _RoleChoicePageState extends State<RoleChoicePage> {
                 left: 0,
                 right: 0,
                 height: headerHeight + 32 * scale,
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [Color(0xFF781D32), brandRed, Color(0xFFF3A4B2)],
-                      stops: [0, 0.62, 1],
-                    ),
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    gradient: temutimWarmRedGradient,
+                  ),
+                  child: const CustomPaint(
+                    painter: TemuTimWarmGradientArtwork(),
                   ),
                 ),
               ),
@@ -144,20 +156,22 @@ class _RoleChoicePageState extends State<RoleChoicePage> {
                                     color: Colors.white,
                                     fontSize: 28 * scale,
                                     height: 36 / 28,
-                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w700,
                                     letterSpacing: -0.8 * scale,
                                   ),
                                 ),
                               ),
                               Positioned(
-                                top: headerHeight - 112 * scale,
-                                right: 24 * scale,
-                                width: 96 * scale,
-                                height: 96 * scale,
+                                top: headerHeight - 138 * scale,
+                                right: 14 * scale,
+                                width: 126 * scale,
+                                height: 126 * scale,
                                 child: Image.asset(
-                                  'assets/temutim/robot.png',
+                                  'assets/temutim/robot-celebration.png',
                                   fit: BoxFit.contain,
-                                  excludeFromSemantics: true,
+                                  semanticLabel:
+                                      'Maskot TemuTim menyambut pilihan peran',
                                 ),
                               ),
                             ],
@@ -193,7 +207,8 @@ class _RoleChoicePageState extends State<RoleChoicePage> {
                                     color: ink,
                                     fontSize: 24 * scale,
                                     height: 30 / 24,
-                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w700,
                                     letterSpacing: -0.6 * scale,
                                   ),
                                 ),
@@ -224,6 +239,29 @@ class _RoleChoicePageState extends State<RoleChoicePage> {
                                   scale: scale,
                                   onTap: () => _open('Dosen'),
                                 ),
+                                if (widget.loginMode) ...[
+                                  SizedBox(height: 16 * scale),
+                                  _RoleCard(
+                                    role: 'Admin',
+                                    description: 'Kelola informasi lomba dan laporan kampus.',
+                                    asset: 'lecturer',
+                                    icon: Icons.person_rounded,
+                                    scale: scale,
+                                    onTap: () => _open('Admin'),
+                                  ),
+                                ] else ...[
+                                  SizedBox(height: 18 * scale),
+                                  Center(
+                                    child: TextButton.icon(
+                                      key: const ValueKey('admin-login-entry'),
+                                      onPressed: _openAdminLogin,
+                                      icon: const Icon(
+                                        Icons.admin_panel_settings_outlined,
+                                      ),
+                                      label: const Text('Masuk sebagai Admin'),
+                                    ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -246,10 +284,12 @@ class _RoleCard extends StatelessWidget {
     required this.role,
     required this.description,
     required this.asset,
+    this.icon,
     required this.scale,
     required this.onTap,
   });
   final String role, description, asset;
+  final IconData? icon;
   final double scale;
   final VoidCallback onTap;
 
@@ -257,71 +297,75 @@ class _RoleCard extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     key: ValueKey('role-$role'),
     button: true,
-    child: Material(
-      color: const Color(0xFFF7F7F8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24 * scale),
-        side: const BorderSide(color: Color(0xFFEEEDEF)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(minHeight: 140 * scale),
-          padding: EdgeInsets.symmetric(
-            horizontal: 16 * scale,
-            vertical: 16 * scale,
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 48 * scale,
-                height: 48 * scale,
-                child: Center(
-                  child: Image.asset(
-                    'assets/temutim/role-$asset.png',
-                    width: 24 * scale,
-                    height: 24 * scale,
-                    excludeFromSemantics: true,
+    child: Container(
+      decoration: temutimCardDecoration(large: true),
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22 * scale),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: BoxConstraints(minHeight: 140 * scale),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16 * scale,
+              vertical: 16 * scale,
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 48 * scale,
+                  height: 48 * scale,
+                  child: Center(
+                    child: icon == null
+                        ? Image.asset(
+                            'assets/temutim/role-$asset.png',
+                            width: 24 * scale,
+                            height: 24 * scale,
+                            excludeFromSemantics: true,
+                          )
+                        : Icon(icon, color: brandRed, size: 24 * scale),
                   ),
                 ),
-              ),
-              SizedBox(width: 12 * scale),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      role,
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 18 * scale,
-                        height: 26 / 18,
-                        fontWeight: FontWeight.w600,
+                SizedBox(width: 12 * scale),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        role,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 18 * scale,
+                          height: 26 / 18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 4 * scale),
-                    Text(
-                      description,
-                      style: TextStyle(
-                        color: secondary,
-                        fontSize: 14 * scale,
-                        height: 22 / 14,
+                      SizedBox(height: 4 * scale),
+                      Text(
+                        description,
+                        style: TextStyle(
+                          color: secondary,
+                          fontSize: 14 * scale,
+                          height: 22 / 14,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              SizedBox(width: 12 * scale),
-              Image.asset(
-                'assets/temutim/role-arrow.png',
-                key: ValueKey('role-arrow-$role'),
-                width: 20 * scale,
-                height: 20 * scale,
-                excludeFromSemantics: true,
-              ),
-            ],
+                SizedBox(width: 12 * scale),
+                Image.asset(
+                  'assets/temutim/role-arrow.png',
+                  key: ValueKey('role-arrow-$role'),
+                  width: 20 * scale,
+                  height: 20 * scale,
+                  excludeFromSemantics: true,
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1,4 +1,56 @@
 {
-  "functions": [{"source": "functions", "codebase": "temutim-email-verification", "ignore": ["node_modules", "*.test.cjs", ".env*", "*.log"]}],
-  "firestore": [{"database": "temutim-otp", "rules": "firestore.otp.rules", "indexes": "firestore.otp.indexes.json"}]
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "temutim-email-verification",
+      "ignore": [
+        "node_modules",
+        "*.test.cjs",
+        ".env*",
+        "*.log"
+      ]
+    }
+  ],
+  "firestore": [
+    {
+      "database": "temutim-otp",
+      "rules": "firestore.otp.rules",
+      "indexes": "firestore.otp.indexes.json"
+    }
+  ],
+  "hosting": {
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "value": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'",
+            "key": "Content-Security-Policy"
+          },
+          {
+            "value": "nosniff",
+            "key": "X-Content-Type-Options"
+          },
+          {
+            "value": "no-referrer",
+            "key": "Referrer-Policy"
+          },
+          {
+            "value": "no-store",
+            "key": "Cache-Control"
+          },
+          {
+            "value": "DENY",
+            "key": "X-Frame-Options"
+          }
+        ]
+      }
+    ],
+    "public": "public"
+  }
 }

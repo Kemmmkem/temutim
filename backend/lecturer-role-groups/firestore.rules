@@ -1,0 +1,224 @@
+// Candidate rules only. Review/merge with existing rules before deployment.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('^[^ @]+@upi[.]edu$');
+    }
+    function portfolioValid(p, uid) {
+      return p == null || (p is map
+        && p.keys().hasAll(['path','name','size','contentType'])
+        && p.keys().hasOnly(['path','name','size','contentType'])
+        && p.path is string && p.path.matches('^portfolios/' + uid + '/[0-9a-f]{32}$')
+        && p.name is string && p.name.size() > 0 && p.name.size() <= 160
+        && p.size is int && p.size > 0 && p.size <= 10485760
+        && p.contentType in ['application/pdf','image/jpeg','image/png']);
+    }
+    function profileValid(d, uid) {
+      return d.keys().hasAll(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
+        && d.schemaVersion == 1
+        && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 100
+        && d.nim is string && d.nim.matches('^[0-9]{5,20}$')
+        && d.programStudyId in ['bisnis-digital','kewirausahaan','desain-produk-industri','pgsd','pgpaud']
+        && d.skillIds is list && d.skillIds.size() >= 1 && d.skillIds.size() <= 6
+        && d.skillIds.toSet().size() == d.skillIds.size()
+        && d.skillIds.toSet().hasOnly(['riset','desain','pitching','penulisan','pemrograman','analisis-data'])
+        && d.interestIds is list && d.interestIds.size() >= 1 && d.interestIds.size() <= 4
+        && d.interestIds.toSet().size() == d.interestIds.size()
+        && d.interestIds.toSet().hasOnly(['business-case','karya-ilmiah','hackathon','desain-ui-ux'])
+        && d.experience is string && d.experience.size() <= 2000
+        && portfolioValid(d.portfolio, uid)
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    match /users/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && profileValid(request.resource.data,uid)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owner(uid) && profileValid(request.resource.data,uid)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow list, delete: if false;
+    }
+    // Private team needs; one active need per owner and example competition.
+    // This does not grant invitations, membership edits, or public access.
+    function teamValid(d, competitionId) {
+      return d.keys().hasAll(['schemaVersion','competitionId','name','creatorRole','additionalMembers','neededSkills','revision','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','competitionId','name','creatorRole','additionalMembers','neededSkills','revision','createdAt','updatedAt'])
+        && d.schemaVersion == 1 && d.competitionId == competitionId
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.name.matches('.*[^ ].*')
+        && d.additionalMembers is int && d.revision is int && d.revision >= 1
+        && d.neededSkills is list && d.neededSkills.size() >= 1 && d.neededSkills.size() <= 10
+        && d.neededSkills.toSet().size() == d.neededSkills.size()
+        && d.neededSkills.toSet().hasOnly(['Riset','Analisis bisnis','Pitching','Desain','Desain UI/UX','Desain grafis','Pemrograman','Frontend','Backend','Pengembangan mobile','Analisis data','Visualisasi data','Statistika','Penulisan','Kajian literatur','Metodologi penelitian','Presentasi','Public speaking','Prototyping','Manajemen proyek','Keuangan','Pemasaran','Copywriting','Editing video','Dokumentasi','Bahasa Inggris'])
+        && ((competitionId == 'Business'
+          && d.creatorRole in ['Riset & analisis','Strategi bisnis','Pitching']
+          && d.additionalMembers >= 2 && d.additionalMembers <= 4
+          )
+        || (competitionId == 'Tech'
+          && d.creatorRole in ['Riset pengguna','Desain UI/UX','Pemrograman']
+          && d.additionalMembers >= 2 && d.additionalMembers <= 3
+          )
+        || (competitionId == 'Research'
+          && d.creatorRole in ['Kajian literatur','Analisis & penulisan','Presentasi']
+          && d.additionalMembers >= 1 && d.additionalMembers <= 2
+          ))
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    match /users/{uid}/teamNeeds/{competitionId} {
+      allow get, list: if owner(uid);
+      allow create: if owner(uid) && teamValid(request.resource.data, competitionId)
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time;
+      allow update: if owner(uid) && teamValid(request.resource.data, competitionId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if false;
+    }
+
+    // Self-registration, not an administrator/employment-verification claim.
+    function accountOwner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[^ @]+@upi[.]edu$');
+    }
+    function lecturerAccountValid(d) {
+      return d.keys().hasAll(['schemaVersion','role','fullName','nip','email','createdAt'])
+        && d.keys().hasOnly(['schemaVersion','role','fullName','nip','email','createdAt'])
+        && d.schemaVersion == 1 && d.role == 'dosen'
+        && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 100
+        && d.fullName.matches('.*[^ ].*')
+        && d.nip is string && d.nip.matches('^[0-9]{18}$')
+        && d.email == request.auth.token.email
+        && d.createdAt == request.time;
+    }
+    match /lecturerAccounts/{uid} {
+      allow get: if accountOwner(uid);
+      allow create: if accountOwner(uid) && lecturerAccountValid(request.resource.data)
+        && !exists(/databases/$(database)/documents/users/$(uid));
+      allow list, update, delete: if false;
+    }
+
+    // Private lecturer briefs. Enrollment is self-registration, not an admin claim.
+    function facultyOwner(uid) {
+      return accountOwner(uid) && request.auth.token.email_verified == true
+        && (request.auth.token.get('role', '') in ['dosen','lecturer']
+          || request.auth.token.get('lecturer', false) == true
+          || (exists(/databases/$(database)/documents/lecturerAccounts/$(uid))
+            && get(/databases/$(database)/documents/lecturerAccounts/$(uid)).data.role == 'dosen'
+            && get(/databases/$(database)/documents/lecturerAccounts/$(uid)).data.email == request.auth.token.email));
+    }
+    function activityRolesValid(d) {
+      return (d.type == 'scientific'
+        && d.hoursPerWeek in [4,6]
+        && d.endDate == d.startDate + duration.value(42, 'd')
+        && ((d.studentCount == 2 && d.roleIds == ['literature','writing'])
+          || (d.studentCount == 3 && d.roleIds == ['literature','writing','data-analysis'])))
+      || (d.type == 'community'
+        && d.hoursPerWeek in [3,5]
+        && d.endDate == d.startDate + duration.value(28, 'd')
+        && ((d.studentCount == 2 && d.roleIds == ['education-media','documentation'])
+          || (d.studentCount == 3 && d.roleIds == ['education-media','documentation','mentoring'])));
+    }
+    function activityLegacyValid(d, id) {
+      return id.matches('^[A-Za-z0-9_-]{1,100}$')
+        && d.keys().hasAll(['schemaVersion','type','title','description','studentCount','roleIds','startDate','endDate','hoursPerWeek','workMode','revision','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','type','title','description','studentCount','roleIds','startDate','endDate','hoursPerWeek','workMode','revision','createdAt','updatedAt'])
+        && d.schemaVersion == 1
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120 && d.title.matches('.*[^\\s].*')
+        && d.description is string && d.description.size() > 0 && d.description.size() <= 2000 && d.description.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && d.studentCount is int && d.studentCount in [2,3]
+        && d.roleIds is list && d.hoursPerWeek is int
+        && d.startDate is timestamp && d.endDate is timestamp
+        && d.startDate == d.startDate.date()
+        && d.startDate.year() >= 2020 && d.startDate.year() <= 2100
+        && d.workMode in ['Daring','Luring','Hybrid']
+        && activityRolesValid(d)
+        && d.revision is int && d.revision >= 1
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+
+    // Schema2: explicit role groups, each representing one or more students.
+    function roleValid(r, allowed) {
+      let title = r.title;
+      let qty = r.quantity;
+      let skills = r.skillIds;
+      let unique = skills.toSet();
+      let size = skills.size();
+      // keys(), matches() and toSet() also reject wrong container/string types.
+      return r.keys().hasOnly(['title','quantity','skillIds'])
+        && title.size() <= 80
+        && title.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && qty is int && qty >= 1 && qty <= 100
+        && size >= 1 && size <= 6
+        && unique.size() == size
+        && unique.hasOnly(allowed);
+    }
+    // Schema3 lets lecturers select an explicit date range and weekly hours.
+    function activityScheduleValid(d, start, end, hours) {
+      return (d.schemaVersion == 2
+        && ((d.type == 'scientific' && hours in [4,6]
+          && end == start + duration.value(42, 'd'))
+        || (d.type == 'community' && hours in [3,5]
+          && end == start + duration.value(28, 'd'))))
+      || (d.schemaVersion == 3 && d.type in ['scientific','community']
+        && hours >= 1 && hours <= 168
+        && end == end.date() && end >= start && end.year() <= 2100);
+    }
+    function activityV2Valid(d, id) {
+      let roles = d.roles;
+      let n = roles.size();
+      let start = d.startDate;
+      let end = d.endDate;
+      let allowed = ["riset","kajian-literatur","metodologi-penelitian","pengumpulan-data","survei","wawancara","analisis-data","statistika","visualisasi-data","penulisan","sitasi","bahasa-inggris","penulisan-laporan","editing","komunikasi","public-speaking","fasilitasi","pendampingan","penyusunan-materi","desain-grafis","desain-ui-ux","copywriting","fotografi","editing-video","dokumentasi","manajemen-proyek","koordinasi","logistik","pemrograman","frontend","backend","pengembangan-mobile","prototyping","analisis-bisnis","keuangan","pemasaran"];
+      let hours = d.hoursPerWeek;
+      let title = d.title;
+      let description = d.description;
+      let total = d.studentCount;
+      let assigned = (n > 0 ? roles[0].quantity : 0) + (n > 1 ? roles[1].quantity : 0) + (n > 2 ? roles[2].quantity : 0) + (n > 3 ? roles[3].quantity : 0) + (n > 4 ? roles[4].quantity : 0);
+      return id.matches('^[A-Za-z0-9_-]{1,100}$')
+        && d.keys().hasOnly(["schemaVersion","type","title","description","studentCount","roles","startDate","endDate","hoursPerWeek","workMode","revision","createdAt","updatedAt"])
+        && d.schemaVersion in [2,3]
+        && title is string && title.size() > 0 && title.size() <= 120
+        && title.matches('.*[^\\s].*')
+        && description is string && description.size() > 0 && description.size() <= 2000
+        && description.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && total is int && total >= 1 && total <= 100
+        && roles is list && n >= 1 && n <= 5
+        && (n <= 0 || roleValid(roles[0], allowed))
+        && (n <= 1 || roleValid(roles[1], allowed))
+        && (n <= 2 || roleValid(roles[2], allowed))
+        && (n <= 3 || roleValid(roles[3], allowed))
+        && (n <= 4 || roleValid(roles[4], allowed))
+        && assigned == total
+        && start is timestamp && end is timestamp
+        && start == start.date()
+        && start.year() >= 2020 && start.year() <= 2100
+        && hours is int
+        && activityScheduleValid(d, start, end, hours)
+        && d.workMode in ['Daring','Luring','Hybrid']
+        && d.revision is int && d.revision >= 1
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    function activityValid(d, id) {
+      return (d.schemaVersion == 1 && activityLegacyValid(d, id))
+        || (d.schemaVersion in [2,3] && activityV2Valid(d, id));
+    }
+    match /lecturerAccounts/{uid}/activities/{id} {
+      allow get, list: if facultyOwner(uid);
+      allow create: if facultyOwner(uid) && activityValid(request.resource.data,id)
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.startDate >= request.time.date();
+      allow update: if facultyOwner(uid) && activityValid(request.resource.data,id)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.startDate >= request.time.date();
+      allow delete: if false;
+    }
+
+  }
+}
+

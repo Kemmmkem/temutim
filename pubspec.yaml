@@ -34,17 +34,18 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  firebase_core: ^4.15.0
-  firebase_auth: ^6.7.0
-  cloud_functions: ^6.5.0
-  cloud_firestore: ^6.10.0
-  firebase_storage: ^13.6.0
+  supabase_flutter: ^2.18.3
   file_picker: ^13.1.0
+  syncfusion_flutter_xlsio: ^35.2.13
+  syncfusion_officechart: ^35.2.13
   shared_preferences: ^2.5.6
+  pdfx: 2.10.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  archive: ^4.7.1
+  http: ^1.6.0
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -76,6 +77,10 @@ flutter:
           weight: 600
         - asset: assets/temutim/manrope.ttf
           weight: 800
+    - family: Inter
+      fonts:
+        - asset: assets/temutim/inter-bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

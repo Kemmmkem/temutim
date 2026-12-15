@@ -15,5 +15,18 @@ service firebase.storage {
       allow delete: if owner();
       allow list, update: if false;
     }
+    match /certificates/{uid}/{fileId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.email_verified == true
+          && request.auth.token.email.matches('^[^ @]+@upi[.]edu$');
+      }
+      allow get: if owner();
+      allow create: if owner() && fileId.matches('^[0-9a-f]{32}$')
+        && request.resource.size > 0 && request.resource.size <= 10485760
+        && request.resource.contentType in ['application/pdf','image/jpeg','image/png'];
+      allow delete: if owner();
+      allow list, update: if false;
+    }
   }
 }

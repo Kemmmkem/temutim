@@ -28,13 +28,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
-      expect(find.text('Halo, Zikri'), findsOneWidget);
+      expect(find.text('Mulai dari lombanya.'), findsOneWidget);
       expect(find.byType(CompetitionExplorePage), findsNothing);
       final activate = tester
           .widget<InkWell>(
             find
-                .ancestor(
-                  of: find.text('Jelajahi lomba'),
+                .descendant(
+                  of: find.byKey(const ValueKey('home-hero')),
                   matching: find.byType(InkWell),
                 )
                 .first,
@@ -46,7 +46,7 @@ void main() {
       expect(find.byType(CompetitionExplorePage), findsOneWidget);
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
-      expect(find.text('Halo, Zikri'), findsOneWidget);
+      expect(find.text('Mulai dari lombanya.'), findsOneWidget);
     },
   );
   testWidgets(

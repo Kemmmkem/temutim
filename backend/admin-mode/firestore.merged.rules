@@ -1,0 +1,494 @@
+// Complete TemuTim rules: profiles, teams, lecturer accounts, activities and invitations.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('^[^ @]+@upi[.]edu$');
+    }
+    function portfolioValid(p, uid) {
+      return p == null || (p is map
+        && p.keys().hasAll(['path','name','size','contentType'])
+        && p.keys().hasOnly(['path','name','size','contentType'])
+        && p.path is string && p.path.matches('^portfolios/' + uid + '/[0-9a-f]{32}$')
+        && p.name is string && p.name.size() > 0 && p.name.size() <= 160
+        && p.size is int && p.size > 0 && p.size <= 10485760
+        && p.contentType in ['application/pdf','image/jpeg','image/png']);
+    }
+    function profileValid(d, uid) {
+      return d.keys().hasAll(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','fullName','nim','programStudyId','skillIds','interestIds','experience','portfolio','createdAt','updatedAt'])
+        && d.schemaVersion == 1
+        && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 100
+        && d.nim is string && d.nim.matches('^[0-9]{5,20}$')
+        && d.programStudyId in ['bisnis-digital','kewirausahaan','desain-produk-industri','pgsd','pgpaud']
+        && d.skillIds is list && d.skillIds.size() >= 1 && d.skillIds.size() <= 6
+        && d.skillIds.toSet().size() == d.skillIds.size()
+        && d.skillIds.toSet().hasOnly(['riset','desain','pitching','penulisan','pemrograman','analisis-data'])
+        && d.interestIds is list && d.interestIds.size() >= 1 && d.interestIds.size() <= 4
+        && d.interestIds.toSet().size() == d.interestIds.size()
+        && d.interestIds.toSet().hasOnly(['business-case','karya-ilmiah','hackathon','desain-ui-ux'])
+        && d.experience is string && d.experience.size() <= 2000
+        && portfolioValid(d.portfolio, uid)
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    match /users/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && !exists(/databases/$(database)/documents/lecturerAccounts/$(uid))
+        && !(request.auth.token.get('role','') in ['dosen','lecturer']) && request.auth.token.get('lecturer',false) != true && profileValid(request.resource.data,uid)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owner(uid) && profileValid(request.resource.data,uid)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow list, delete: if false;
+    }
+    // Private team needs; one active need per owner and example competition.
+    // This does not grant invitations, membership edits, or public access.
+    function teamValid(d, competitionId) {
+      return d.keys().hasAll(['schemaVersion','competitionId','name','creatorRole','additionalMembers','neededSkills','revision','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','competitionId','name','creatorRole','additionalMembers','neededSkills','revision','createdAt','updatedAt'])
+        && d.schemaVersion == 1 && d.competitionId == competitionId
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 60
+        && d.name.matches('.*[^ ].*')
+        && d.additionalMembers is int && d.revision is int && d.revision >= 1
+        && d.neededSkills is list && d.neededSkills.size() >= 1 && d.neededSkills.size() <= 10
+        && d.neededSkills.toSet().size() == d.neededSkills.size()
+        && d.neededSkills.toSet().hasOnly(['Riset','Analisis bisnis','Pitching','Desain','Desain UI/UX','Desain grafis','Pemrograman','Frontend','Backend','Pengembangan mobile','Analisis data','Visualisasi data','Statistika','Penulisan','Kajian literatur','Metodologi penelitian','Presentasi','Public speaking','Prototyping','Manajemen proyek','Keuangan','Pemasaran','Copywriting','Editing video','Dokumentasi','Bahasa Inggris'])
+        && ((competitionId == 'Business'
+          && d.creatorRole in ['Riset & analisis','Strategi bisnis','Pitching']
+          && d.additionalMembers >= 2 && d.additionalMembers <= 4
+          )
+        || (competitionId == 'Tech'
+          && d.creatorRole in ['Riset pengguna','Desain UI/UX','Pemrograman']
+          && d.additionalMembers >= 2 && d.additionalMembers <= 3
+          )
+        || (competitionId == 'Research'
+          && d.creatorRole in ['Kajian literatur','Analisis & penulisan','Presentasi']
+          && d.additionalMembers >= 1 && d.additionalMembers <= 2
+          ))
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    match /users/{uid}/teamNeeds/{competitionId} {
+      allow get, list: if owner(uid);
+      allow create: if owner(uid) && teamValid(request.resource.data, competitionId)
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time;
+      allow update: if owner(uid) && teamValid(request.resource.data, competitionId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if false;
+    }
+
+    // Self-registration, not an administrator/employment-verification claim.
+    function accountOwner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[^ @]+@upi[.]edu$');
+    }
+    function lecturerAccountValid(d) {
+      return d.keys().hasAll(['schemaVersion','role','fullName','nip','email','createdAt'])
+        && d.keys().hasOnly(['schemaVersion','role','fullName','nip','email','createdAt'])
+        && d.schemaVersion == 1 && d.role == 'dosen'
+        && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 100
+        && d.fullName.matches('.*[^ ].*')
+        && d.nip is string && d.nip.matches('^[0-9]{18}$')
+        && d.email == request.auth.token.email
+        && d.createdAt == request.time;
+    }
+    match /lecturerAccounts/{uid} {
+      allow get: if accountOwner(uid);
+      allow create: if accountOwner(uid) && lecturerAccountValid(request.resource.data)
+        && !exists(/databases/$(database)/documents/users/$(uid));
+      allow list, update, delete: if false;
+    }
+
+    // Private lecturer briefs. Enrollment is self-registration, not an admin claim.
+    function facultyOwner(uid) {
+      return accountOwner(uid) && request.auth.token.email_verified == true
+        && (request.auth.token.get('role', '') in ['dosen','lecturer']
+          || request.auth.token.get('lecturer', false) == true
+          || (exists(/databases/$(database)/documents/lecturerAccounts/$(uid))
+            && get(/databases/$(database)/documents/lecturerAccounts/$(uid)).data.role == 'dosen'
+            && get(/databases/$(database)/documents/lecturerAccounts/$(uid)).data.email == request.auth.token.email));
+    }
+    function activityRolesValid(d) {
+      return (d.type == 'scientific'
+        && d.hoursPerWeek in [4,6]
+        && d.endDate == d.startDate + duration.value(42, 'd')
+        && ((d.studentCount == 2 && d.roleIds == ['literature','writing'])
+          || (d.studentCount == 3 && d.roleIds == ['literature','writing','data-analysis'])))
+      || (d.type == 'community'
+        && d.hoursPerWeek in [3,5]
+        && d.endDate == d.startDate + duration.value(28, 'd')
+        && ((d.studentCount == 2 && d.roleIds == ['education-media','documentation'])
+          || (d.studentCount == 3 && d.roleIds == ['education-media','documentation','mentoring'])));
+    }
+    function activityLegacyValid(d, id) {
+      return id.matches('^[A-Za-z0-9_-]{1,100}$')
+        && d.keys().hasAll(['schemaVersion','type','title','description','studentCount','roleIds','startDate','endDate','hoursPerWeek','workMode','revision','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','type','title','description','studentCount','roleIds','startDate','endDate','hoursPerWeek','workMode','revision','createdAt','updatedAt'])
+        && d.schemaVersion == 1
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120 && d.title.matches('.*[^\\s].*')
+        && d.description is string && d.description.size() > 0 && d.description.size() <= 2000 && d.description.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && d.studentCount is int && d.studentCount in [2,3]
+        && d.roleIds is list && d.hoursPerWeek is int
+        && d.startDate is timestamp && d.endDate is timestamp
+        && d.startDate == d.startDate.date()
+        && d.startDate.year() >= 2020 && d.startDate.year() <= 2100
+        && d.workMode in ['Daring','Luring','Hybrid']
+        && activityRolesValid(d)
+        && d.revision is int && d.revision >= 1
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+
+    // Schema2: explicit role groups, each representing one or more students.
+    function roleValid(r, allowed) {
+      let title = r.title;
+      let qty = r.quantity;
+      let skills = r.skillIds;
+      let unique = skills.toSet();
+      let size = skills.size();
+      // keys(), matches() and toSet() also reject wrong container/string types.
+      return r.keys().hasOnly(['title','quantity','skillIds'])
+        && title.size() <= 80
+        && title.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && qty is int && qty >= 1 && qty <= 100
+        && size >= 1 && size <= 6
+        && unique.size() == size
+        && unique.hasOnly(allowed);
+    }
+    // Schema3 lets lecturers select an explicit date range and weekly hours.
+    function activityScheduleValid(d, start, end, hours) {
+      return (d.schemaVersion == 2
+        && ((d.type == 'scientific' && hours in [4,6]
+          && end == start + duration.value(42, 'd'))
+        || (d.type == 'community' && hours in [3,5]
+          && end == start + duration.value(28, 'd'))))
+      || (d.schemaVersion == 3 && d.type in ['scientific','community']
+        && hours >= 1 && hours <= 168
+        && end == end.date() && end >= start && end.year() <= 2100);
+    }
+    function activityV2Valid(d, id) {
+      let roles = d.roles;
+      let n = roles.size();
+      let start = d.startDate;
+      let end = d.endDate;
+      let allowed = ["riset","kajian-literatur","metodologi-penelitian","pengumpulan-data","survei","wawancara","analisis-data","statistika","visualisasi-data","penulisan","sitasi","bahasa-inggris","penulisan-laporan","editing","komunikasi","public-speaking","fasilitasi","pendampingan","penyusunan-materi","desain-grafis","desain-ui-ux","copywriting","fotografi","editing-video","dokumentasi","manajemen-proyek","koordinasi","logistik","pemrograman","frontend","backend","pengembangan-mobile","prototyping","analisis-bisnis","keuangan","pemasaran"];
+      let hours = d.hoursPerWeek;
+      let title = d.title;
+      let description = d.description;
+      let total = d.studentCount;
+      let assigned = (n > 0 ? roles[0].quantity : 0) + (n > 1 ? roles[1].quantity : 0) + (n > 2 ? roles[2].quantity : 0) + (n > 3 ? roles[3].quantity : 0) + (n > 4 ? roles[4].quantity : 0);
+      return id.matches('^[A-Za-z0-9_-]{1,100}$')
+        && d.keys().hasOnly(["schemaVersion","type","title","description","studentCount","roles","startDate","endDate","hoursPerWeek","workMode","revision","createdAt","updatedAt"])
+        && d.schemaVersion in [2,3]
+        && title is string && title.size() > 0 && title.size() <= 120
+        && title.matches('.*[^\\s].*')
+        && description is string && description.size() > 0 && description.size() <= 2000
+        && description.matches('[\\s\\S]*[^\\s][\\s\\S]*')
+        && total is int && total >= 1 && total <= 100
+        && roles is list && n >= 1 && n <= 5
+        && (n <= 0 || roleValid(roles[0], allowed))
+        && (n <= 1 || roleValid(roles[1], allowed))
+        && (n <= 2 || roleValid(roles[2], allowed))
+        && (n <= 3 || roleValid(roles[3], allowed))
+        && (n <= 4 || roleValid(roles[4], allowed))
+        && assigned == total
+        && start is timestamp && end is timestamp
+        && start == start.date()
+        && start.year() >= 2020 && start.year() <= 2100
+        && hours is int
+        && activityScheduleValid(d, start, end, hours)
+        && d.workMode in ['Daring','Luring','Hybrid']
+        && d.revision is int && d.revision >= 1
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+    function activityValid(d, id) {
+      return (d.schemaVersion == 1 && activityLegacyValid(d, id))
+        || (d.schemaVersion in [2,3] && activityV2Valid(d, id));
+    }
+    match /lecturerAccounts/{uid}/activities/{id} {
+      allow get: if facultyOwner(uid) || invitedStudent(uid,id);
+      allow list: if facultyOwner(uid);
+      allow create: if facultyOwner(uid) && activityValid(request.resource.data,id)
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.startDate >= request.time.date();
+      allow update: if facultyOwner(uid) && (!exists(/databases/$(database)/documents/lecturerAccounts/$(uid)/activities/$(id)/roster/state) || get(/databases/$(database)/documents/lecturerAccounts/$(uid)/activities/$(id)/roster/state).data.acceptedCount == 0)
+        && (!existsAfter(/databases/$(database)/documents/lecturerAccounts/$(uid)/activities/$(id)/roster/state) || getAfter(/databases/$(database)/documents/lecturerAccounts/$(uid)/activities/$(id)/roster/state).data.acceptedCount == 0)
+        && activityValid(request.resource.data,id)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.startDate >= request.time.date();
+      allow delete: if false;
+    }
+    function studentOwner(uid) {
+      return owner(uid) && exists(/databases/$(database)/documents/users/$(uid))
+        && !exists(/databases/$(database)/documents/lecturerAccounts/$(uid))
+        && !(request.auth.token.get('role','') in ['dosen','lecturer'])
+        && request.auth.token.get('lecturer',false) != true;
+    }
+    function directoryValid(d, uid) {
+      let profile = get(/databases/$(database)/documents/users/$(uid)).data;
+      return d.keys().hasAll(['schemaVersion','fullName','programStudyId','skillIds','experience','active','activityTypes','startDate','endDate','hoursPerWeek','workModes'])
+        && d.keys().hasOnly(['schemaVersion','fullName','programStudyId','skillIds','experience','active','activityTypes','startDate','endDate','hoursPerWeek','workModes'])
+        && d.schemaVersion == 1 && d.fullName == profile.fullName && d.programStudyId == profile.programStudyId
+        && d.fullName is string && d.fullName.size() > 0 && d.fullName.size() <= 100
+        && d.programStudyId in ['bisnis-digital','kewirausahaan','desain-produk-industri','pgsd','pgpaud']
+        && d.skillIds is list && d.skillIds.size() >= 1 && d.skillIds.size() <= 6 && d.skillIds.toSet().size() == d.skillIds.size()
+        && d.skillIds.hasOnly(['riset','kajian-literatur','metodologi-penelitian','pengumpulan-data','survei','wawancara','analisis-data','statistika','visualisasi-data','penulisan','sitasi','bahasa-inggris','penulisan-laporan','editing','komunikasi','public-speaking','fasilitasi','pendampingan','penyusunan-materi','desain-grafis','desain-ui-ux','copywriting','fotografi','editing-video','dokumentasi','manajemen-proyek','koordinasi','logistik','pemrograman','frontend','backend','pengembangan-mobile','prototyping','analisis-bisnis','keuangan','pemasaran'])
+        && d.experience is string && d.experience.size() <= 2000 && d.active is bool
+        && d.activityTypes is list && d.activityTypes.size() >= 1 && d.activityTypes.size() <= 2 && d.activityTypes.toSet().size() == d.activityTypes.size() && d.activityTypes.hasOnly(['scientific','community'])
+        && d.startDate is timestamp && d.endDate is timestamp && d.startDate == d.startDate.date() && d.endDate == d.endDate.date() && d.startDate.year() >= 2020 && d.endDate.year() <= 2100 && d.endDate >= d.startDate
+        && d.hoursPerWeek is int && d.hoursPerWeek >= 1 && d.hoursPerWeek <= 168
+        && d.workModes is list && d.workModes.size() >= 1 && d.workModes.size() <= 3 && d.workModes.toSet().size() == d.workModes.size() && d.workModes.hasOnly(['Daring','Luring','Hybrid']);
+    }
+    match /studentDirectory/{uid} {
+      allow get: if studentOwner(uid) || (facultyOwner(request.auth.uid) && resource.data.active == true);
+      allow list: if facultyOwner(request.auth.uid) && resource.data.active == true;
+      allow create: if studentOwner(uid) && directoryValid(request.resource.data,uid);
+      allow update: if studentOwner(uid) && (directoryValid(request.resource.data,uid)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) && request.resource.data.active == false));
+      allow delete: if false;
+    }
+    function activityPathFor(d) {
+      return /databases/$(database)/documents/lecturerAccounts/$(d.lecturerUid)/activities/$(d.activityId);
+    }
+    function roleSize(a, index) {
+      return a.schemaVersion == 1 ? 1 : a.roles[index].quantity;
+    }
+    function roleCount(a) {
+      return a.schemaVersion == 1 ? a.roleIds.size() : a.roles.size();
+    }
+    function requestedSkills(a, index) {
+      let legacy = {'literature':['kajian-literatur','sitasi'],'writing':['penulisan'],'data-analysis':['analisis-data','statistika'],'education-media':['desain-grafis','penyusunan-materi'],'documentation':['fotografi','editing-video'],'mentoring':['komunikasi','pendampingan']};
+      return a.schemaVersion == 1 ? legacy[a.roleIds[index]] : a.roles[index].skillIds;
+    }
+    function invitationCreateValid(d, id) {
+      let a = get(activityPathFor(d)).data;
+      let student = get(/databases/$(database)/documents/studentDirectory/$(d.studentUid)).data;
+      let sender = get(/databases/$(database)/documents/lecturerAccounts/$(d.lecturerUid)).data;
+      let key = /databases/$(database)/documents/lecturerAccounts/$(d.lecturerUid)/activities/$(d.activityId)/invitationKeys/$(d.studentUid);
+      return d.keys().hasAll(['schemaVersion','lecturerUid','studentUid','lecturerName','studentName','activityId','activityRevision','roleIndex','message','activitySnapshot','status','createdAt','updatedAt'])
+        && d.keys().hasOnly(['schemaVersion','lecturerUid','studentUid','lecturerName','studentName','activityId','activityRevision','roleIndex','message','activitySnapshot','status','createdAt','updatedAt'])
+        && d.schemaVersion == 1 && d.lecturerUid != d.studentUid && d.studentUid is string && d.activityId is string
+        && id == string(d.lecturerUid.size()) + ':' + d.lecturerUid + string(d.activityId.size()) + ':' + d.activityId + string(d.studentUid.size()) + ':' + d.studentUid
+        && d.lecturerName == sender.fullName && d.studentName == student.fullName
+        && student.active == true && student.activityTypes.hasAny([a.type]) && student.startDate <= a.startDate && student.endDate >= a.endDate && student.hoursPerWeek >= a.hoursPerWeek && student.workModes.hasAny([a.workMode])
+        && d.activityRevision == a.revision && d.activitySnapshot == a && a.startDate >= request.time.date()
+        && d.roleIndex is int && d.roleIndex >= 0 && d.roleIndex < roleCount(a)
+        && student.skillIds.hasAny(requestedSkills(a,d.roleIndex))
+        && d.message is string && d.message.size() >= 1 && d.message.size() <= 1000
+        && d.status == 'pending' && d.createdAt == request.time && d.updatedAt == request.time
+        && !exists(key) && getAfter(key).data.invitationId == id;
+    }
+    function memberValid(m, d, id) {
+      return m.keys().hasAll(['invitationId','studentUid','studentName','roleIndex','position','joinedAt'])
+        && m.keys().hasOnly(['invitationId','studentUid','studentName','roleIndex','position','joinedAt'])
+        && m.invitationId == id && m.studentUid == d.studentUid && m.studentName == d.studentName
+        && m.roleIndex == d.roleIndex && m.position is int && m.position >= 0
+        && m.position < roleSize(d.activitySnapshot,d.roleIndex) && m.joinedAt == request.time;
+    }
+    function acceptanceValid(d, id) {
+      let path = activityPathFor(d);
+      let memberPath = /databases/$(database)/documents/lecturerAccounts/$(d.lecturerUid)/activities/$(d.activityId)/members/$(d.studentUid);
+      let rosterPath = /databases/$(database)/documents/lecturerAccounts/$(d.lecturerUid)/activities/$(d.activityId)/roster/state;
+      let m = getAfter(memberPath).data;
+      let slotId = string(m.roleIndex) + '-' + string(m.position);
+      let slotPath = /databases/$(database)/documents/lecturerAccounts/$(d.lecturerUid)/activities/$(d.activityId)/slots/$(slotId);
+      let roster = getAfter(rosterPath).data;
+      let oldCount = exists(rosterPath) ? get(rosterPath).data.acceptedCount : 0;
+      return getAfter(path).data.revision == d.activityRevision
+        && getAfter(path).data == d.activitySnapshot && d.activitySnapshot.startDate >= request.time.date()
+        && !exists(memberPath) && memberValid(m,d,id) && !exists(slotPath) && getAfter(slotPath).data == m
+        && roster.keys().hasOnly(['acceptedCount','activityRevision','lastInvitationId'])
+        && roster.acceptedCount == oldCount + 1 && roster.acceptedCount <= d.activitySnapshot.studentCount
+        && roster.activityRevision == d.activityRevision && roster.lastInvitationId == id;
+    }
+    function acceptedTransition(id) {
+      let before = get(/databases/$(database)/documents/lecturerInvitations/$(id)).data;
+      let after = getAfter(/databases/$(database)/documents/lecturerInvitations/$(id)).data;
+      return owner(before.studentUid) && before.status == 'pending' && after.status == 'accepted'
+        && after.diff(before).affectedKeys().hasOnly(['status','updatedAt']) && after.updatedAt == request.time
+        && acceptanceValid(before,id);
+    }
+    match /lecturerInvitations/{id} {
+      allow get: if request.auth != null && (resource == null || owner(resource.data.studentUid) || facultyOwner(resource.data.lecturerUid));
+      allow list: if request.auth != null && (owner(resource.data.studentUid) || facultyOwner(resource.data.lecturerUid));
+      allow create: if facultyOwner(request.resource.data.lecturerUid) && invitationCreateValid(request.resource.data,id);
+      allow update: if owner(resource.data.studentUid) && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (request.resource.data.status == 'rejected' || (request.resource.data.status == 'accepted' && acceptanceValid(resource.data,id)));
+      allow delete: if false;
+    }
+    match /lecturerAccounts/{lecturerUid}/activities/{activityId}/invitationKeys/{studentUid} {
+      allow get: if facultyOwner(lecturerUid);
+      allow create: if facultyOwner(lecturerUid) && request.resource.data.keys().hasOnly(['invitationId'])
+        && getAfter(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.lecturerUid == lecturerUid
+        && getAfter(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.activityId == activityId
+        && getAfter(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.studentUid == studentUid
+        && getAfter(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.status == 'pending';
+      allow update, delete, list: if false;
+    }
+    function invitedStudent(lecturerUid, activityId) {
+      let key = get(/databases/$(database)/documents/lecturerAccounts/$(lecturerUid)/activities/$(activityId)/invitationKeys/$(request.auth.uid)).data;
+      let invitation = get(/databases/$(database)/documents/lecturerInvitations/$(key.invitationId)).data;
+      return studentOwner(request.auth.uid) && invitation.studentUid == request.auth.uid && invitation.lecturerUid == lecturerUid && invitation.activityId == activityId;
+    }
+    match /lecturerAccounts/{lecturerUid}/activities/{activityId}/slots/{slotId} {
+      allow get: if facultyOwner(lecturerUid) || invitedStudent(lecturerUid,activityId);
+      allow create: if acceptedTransition(request.resource.data.invitationId)
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data == getAfter(/databases/$(database)/documents/lecturerAccounts/$(lecturerUid)/activities/$(activityId)/members/$(request.auth.uid)).data
+        && slotId == string(request.resource.data.roleIndex) + '-' + string(request.resource.data.position)
+        && get(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.lecturerUid == lecturerUid
+        && get(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.activityId == activityId;
+      allow update, delete, list: if false;
+    }
+    match /lecturerAccounts/{lecturerUid}/activities/{activityId}/members/{studentUid} {
+      allow get: if facultyOwner(lecturerUid) || (studentOwner(studentUid) && invitedStudent(lecturerUid,activityId));
+      allow list: if facultyOwner(lecturerUid);
+      allow create: if studentUid == request.auth.uid && acceptedTransition(request.resource.data.invitationId)
+        && get(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.lecturerUid == lecturerUid
+        && get(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.invitationId)).data.activityId == activityId;
+      allow update, delete: if false;
+    }
+    match /lecturerAccounts/{lecturerUid}/activities/{activityId}/roster/{stateId} {
+      allow get: if facultyOwner(lecturerUid) || invitedStudent(lecturerUid,activityId);
+      allow create, update: if stateId == 'state' && acceptedTransition(request.resource.data.lastInvitationId)
+        && get(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.lastInvitationId)).data.lecturerUid == lecturerUid
+        && get(/databases/$(database)/documents/lecturerInvitations/$(request.resource.data.lastInvitationId)).data.activityId == activityId;
+      allow delete, list: if false;
+    }
+
+    function isVerifiedAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[^ @]+@upi[.]edu$')
+        && (request.auth.token.get('admin', false) == true
+          || request.auth.token.get('role', '') == 'admin');
+    }
+    function validCompetitionStatus(value) {
+      return value in ['draft', 'scheduled', 'published', 'ended', 'archived'];
+    }
+    function competitionTransitionAllowed(before, after) {
+      return before == after
+        || (before == 'draft' && after in ['scheduled', 'published', 'archived'])
+        || (before == 'scheduled' && after in ['draft', 'published', 'archived'])
+        || (before == 'published' && after in ['draft', 'ended', 'archived'])
+        || (before == 'ended' && after == 'archived');
+    }
+    function competitionPublicationValid(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.organizer is string && d.organizer.size() > 0 && d.organizer.size() <= 120
+        && d.category is string && d.category.size() > 0 && d.category.size() <= 80
+        && d.level in ['Kampus', 'Regional', 'Nasional', 'Internasional']
+        && d.description is string && d.description.size() > 0 && d.description.size() <= 4000
+        && d.registrationUrl is string && d.registrationUrl.matches('https?://[^ /]+.*')
+        && d.registrationDeadline is timestamp && d.registrationDeadline > request.time
+        && d.targetAudience is list && d.targetAudience.hasAny(['student'])
+        && (d.status != 'scheduled'
+          || (d.publicationAt is timestamp && d.publicationAt > request.time));
+    }
+    function competitionDataValid(d) {
+      return d.keys().hasAll([
+          'schemaVersion', 'title', 'organizer', 'category', 'level',
+          'description', 'registrationUrl', 'registrationDeadline', 'status',
+          'targetAudience', 'creatorUid', 'lastEditorUid', 'createdAt',
+          'updatedAt', 'revision'
+        ])
+        && d.keys().hasOnly([
+          'schemaVersion', 'title', 'organizer', 'category', 'level',
+          'description', 'registrationUrl', 'posterUrl',
+          'registrationDeadline', 'eventStart', 'eventEnd', 'publicationAt',
+          'status', 'targetAudience', 'creatorUid', 'lastEditorUid',
+          'createdAt', 'updatedAt', 'publishedAt', 'revision'
+        ])
+        && d.schemaVersion == 1
+        && d.title is string && d.title.size() <= 120
+        && d.organizer is string && d.organizer.size() <= 120
+        && d.category is string && d.category.size() <= 80
+        && d.level is string && d.level.size() <= 40
+        && d.description is string && d.description.size() <= 4000
+        && d.registrationUrl is string && d.registrationUrl.size() <= 2000
+        && (d.posterUrl == null || d.posterUrl is string)
+        && d.registrationDeadline is timestamp
+        && (d.eventStart == null || d.eventStart is timestamp)
+        && (d.eventEnd == null || d.eventEnd is timestamp)
+        && (d.publicationAt == null || d.publicationAt is timestamp)
+        && (d.publishedAt == null || d.publishedAt is timestamp)
+        && validCompetitionStatus(d.status)
+        && d.targetAudience is list && d.targetAudience.size() >= 1
+        && d.targetAudience.size() <= 3
+        && d.targetAudience.toSet().size() == d.targetAudience.size()
+        && d.targetAudience.hasOnly(['student', 'lecturer'])
+        && d.creatorUid is string && d.lastEditorUid is string
+        && d.createdAt is timestamp && d.updatedAt is timestamp
+        && d.revision is int && d.revision >= 1
+        && (!(d.status in ['scheduled', 'published']) || competitionPublicationValid(d));
+    }
+    function competitionAuditPath(id, revision) {
+      return /databases/$(database)/documents/adminAuditLogs/$(id + '_' + string(revision));
+    }
+    function competitionAuditMatches(d, id) {
+      let audit = getAfter(competitionAuditPath(id, d.revision)).data;
+      return audit.actorUid == request.auth.uid
+        && audit.objectType == 'competition' && audit.objectId == id
+        && audit.revision == d.revision && audit.occurredAt == request.time;
+    }
+    match /competitions/{id} {
+      allow get, list: if isVerifiedAdmin()
+        || (request.auth != null && request.auth.token.email_verified == true
+          && request.auth.token.email is string
+          && request.auth.token.email.matches('^[^ @]+@upi[.]edu$')
+          && resource.data.status == 'published'
+          && resource.data.registrationDeadline > request.time
+          && resource.data.targetAudience.hasAny(['student']));
+      allow create: if isVerifiedAdmin() && competitionDataValid(request.resource.data)
+        && request.resource.data.revision == 1
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.lastEditorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && competitionAuditMatches(request.resource.data, id);
+      allow update: if isVerifiedAdmin() && competitionDataValid(request.resource.data)
+        && request.resource.data.creatorUid == resource.data.creatorUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.lastEditorUid == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.revision == resource.data.revision + 1
+        && competitionTransitionAllowed(resource.data.status, request.resource.data.status)
+        && competitionAuditMatches(request.resource.data, id);
+      allow delete: if false;
+    }
+    function competitionAuditValid(d, id) {
+      return d.keys().hasOnly(['schemaVersion','actorUid','objectType','objectId','action','revision','occurredAt'])
+        && d.schemaVersion == 1 && d.actorUid == request.auth.uid
+        && d.objectType == 'competition' && d.objectId is string
+        && id == d.objectId + '_' + string(d.revision)
+        && d.action in ['create','edit','schedule','publish','unpublish','end','archive','status-change']
+        && d.revision is int && d.revision >= 1 && d.occurredAt == request.time;
+    }
+    match /adminAuditLogs/{id} {
+      allow get, list: if isVerifiedAdmin();
+      allow create: if isVerifiedAdmin() && competitionAuditValid(request.resource.data, id);
+      allow update, delete: if false;
+    }
+
+    match /adminDashboardMetrics/{metricId} {
+      allow get: if isVerifiedAdmin() && metricId == 'current';
+      allow list, create, update, delete: if false;
+    }
+    match /adminMetricSources/{id} {
+      allow read, write: if false;
+    }
+    match /adminMetricProcessedEvents/{id} {
+      allow read, write: if false;
+    }
+    match /adminMetricMembers/{id} {
+      allow read, write: if false;
+    }
+  }
+}

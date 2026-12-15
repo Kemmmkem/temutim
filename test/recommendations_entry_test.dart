@@ -44,7 +44,12 @@ void main() {
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(find.text('Temukan rekan tim.'), findsOneWidget);
-      expect(find.text('Data & skor contoh · bukan hasil AI.'), findsOneWidget);
+      expect(
+        find.text(
+          'Data kandidat contoh · diurutkan menurut kecocokan skill, bukan hasil AI.',
+        ),
+        findsOneWidget,
+      );
       expect(repo.saves, 0);
     },
   );

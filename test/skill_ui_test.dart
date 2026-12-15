@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:temutim/models/team_need.dart';
 import 'package:temutim/services/team_repository.dart';
 
-import 'team_need_test.dart' show MemoryTeams, form;
+import 'team_need_test.dart' show MemoryTeams, fillRequiredMemberSkills, form;
 
 void main() {
   setUpAll(() async {
@@ -64,11 +64,13 @@ void main() {
       await tester.tap(find.byTooltip('Hapus pencarian skill'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('team-skill-Keuangan')), findsOneWidget);
+      await fillRequiredMemberSkills(tester, members: 2);
       await tester.tap(find.byKey(const ValueKey('team-save')));
       await tester.pumpAndSettle();
       expect(repo.items.single.skills.toSet(), {
         'Analisis bisnis',
         'Pitching',
+        'Riset',
         'Analisis data',
         'Desain UI/UX',
       });
@@ -96,15 +98,16 @@ void main() {
         await tester.tap(chip);
         await tester.pump();
       }
-      expect(find.text('10/10 skill dipilih'), findsOneWidget);
+      expect(find.text('10/10 skill Anggota 1'), findsOneWidget);
       final eleventh = find.byKey(const ValueKey('team-skill-Editing video'));
       await tester.ensureVisible(eleventh);
       await tester.tap(eleventh);
       await tester.pump();
       expect(
-        find.text('Pilih maksimal 10 skill. Hapus salah satu untuk mengganti.'),
+        find.text('Pilih maksimal 10 skill untuk anggota ini.'),
         findsOneWidget,
       );
+      await fillRequiredMemberSkills(tester, members: 2);
       await tester.tap(find.byKey(const ValueKey('team-save')));
       await tester.pumpAndSettle();
       expect(repo.items.single.skills.length, 10);

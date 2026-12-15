@@ -61,12 +61,12 @@ void main() {
     await font.load();
   });
   testWidgets(
-    'Verifikasi mengikuti header 220 dan panel Figma dengan enam kotak',
+    'Verifikasi mengikuti header 190 dan panel Figma dengan enam kotak',
     (tester) async {
       await openVerification(tester, TestCodes());
       expect(
         tester.getTopLeft(find.byKey(const ValueKey('verification-panel'))).dy,
-        220,
+        190,
       );
       expect(
         tester.getTopLeft(find.byKey(const ValueKey('verification-panel'))).dx,
@@ -84,7 +84,7 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
       expect(
         tester.getTopLeft(find.byKey(const ValueKey('verification-submit'))).dy,
-        closeTo(620, 1),
+        closeTo(602, 1),
       );
       expect(tester.takeException(), isNull);
     },
@@ -111,6 +111,64 @@ void main() {
       expect(find.text('Akunmu sudah terverifikasi'), findsOneWidget);
     },
   );
+  testWidgets('Verifikasi berhasil menampilkan success hero TemuTim', (
+    tester,
+  ) async {
+    await openVerification(tester, TestCodes());
+    await tester.enterText(
+      find.byKey(const ValueKey('verification-code-input')),
+      '123456',
+    );
+    await tester.tap(find.text('Verifikasi email'));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('verification-success-hero')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('verification-success-mascot')),
+      findsOneWidget,
+    );
+      expect(find.text('Selamat datang di TemuTim'), findsOneWidget);
+      expect(find.text('Kembali ke Masuk dalam 5 detik…'), findsOneWidget);
+  });
+  testWidgets('Verifikasi berhasil menghitung mundur lalu kembali ke Masuk', (
+    tester,
+  ) async {
+    await openVerification(tester, TestCodes());
+    await tester.enterText(
+      find.byKey(const ValueKey('verification-code-input')),
+      '123456',
+    );
+    await tester.tap(find.text('Verifikasi email'));
+    await tester.pump();
+    expect(find.text('Kembali ke Masuk dalam 5 detik…'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Kembali ke Masuk dalam 4 detik…'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Masuk ke TemuTim'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('Kembali manual membatalkan countdown sukses', (tester) async {
+    await openVerification(tester, TestCodes());
+    await tester.enterText(
+      find.byKey(const ValueKey('verification-code-input')),
+      '123456',
+    );
+    await tester.tap(find.text('Verifikasi email'));
+    await tester.pump();
+    await tester.tap(find.text('Kembali ke Masuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Masuk ke TemuTim'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Masuk ke TemuTim'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('Kirim ulang mempunyai jeda dan tidak mengirim dua kali', (
     tester,
   ) async {

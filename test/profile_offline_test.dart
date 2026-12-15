@@ -34,13 +34,10 @@ void main() {
       final drafts = MemoryDrafts();
       await openProfile(tester, repo, drafts: drafts);
       await chooseProgramme(tester);
+      await tester.ensureVisible(find.text('Desain'));
       await tester.tap(find.text('Desain'));
       await tester.pump();
-      await tester.drag(
-        find.byKey(const ValueKey('profile-scroll')),
-        const Offset(0, -320),
-      );
-      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Hackathon'));
       await tester.tap(find.text('Hackathon'));
       await tester.pump();
       final experience = find.byKey(const ValueKey('profile-experience'));
@@ -66,13 +63,10 @@ void main() {
       final repo = MemoryProfiles()..loadFailure = true;
       await openProfile(tester, repo);
       await chooseProgramme(tester);
+      await tester.ensureVisible(find.text('Pitching'));
       await tester.tap(find.text('Pitching'));
       await tester.pump();
-      await tester.drag(
-        find.byKey(const ValueKey('profile-scroll')),
-        const Offset(0, -230),
-      );
-      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Hackathon'));
       await tester.tap(find.text('Hackathon'));
       await tester.pump();
       repo

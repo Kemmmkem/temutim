@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/entry_style.dart';
+import '../widgets/temutim_design_system.dart';
 
 class VerificationView extends StatelessWidget {
   const VerificationView({
@@ -13,6 +14,7 @@ class VerificationView extends StatelessWidget {
     required this.useCode,
     required this.busy,
     required this.seconds,
+    required this.successSeconds,
     required this.code,
     required this.onVerify,
     required this.onResend,
@@ -22,12 +24,14 @@ class VerificationView extends StatelessWidget {
     this.error = false,
     this.successDescription = '',
     this.onContinue,
+    this.continueLabel = 'Selanjutnya',
   });
   final String email;
   final bool verified;
   final bool useCode;
   final bool busy;
   final int seconds;
+  final int successSeconds;
   final TextEditingController code;
   final VoidCallback onVerify;
   final VoidCallback onResend;
@@ -37,6 +41,214 @@ class VerificationView extends StatelessWidget {
   final bool error;
   final String successDescription;
   final VoidCallback? onContinue;
+  final String continueLabel;
+
+  Widget _success(BuildContext context, BoxConstraints constraints, double s) =>
+      SingleChildScrollView(
+        key: const ValueKey('verification-success-hero'),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: 430 * s,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFF970027),
+                      Color(0xFFC91E3D),
+                      Color(0xFFF07870),
+                    ],
+                    stops: [0, .48, 1],
+                  ),
+                ),
+                child: CustomPaint(
+                  painter: TemuTimWarmGradientArtwork(),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Column(
+                      children: [
+                        SizedBox(height: 14 * s),
+                        MediaQuery.withNoTextScaling(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Image.asset(
+                                'assets/temutim/brand-mark.png',
+                                width: 24 * s,
+                                height: 24 * s,
+                                excludeFromSemantics: true,
+                              ),
+                              SizedBox(width: 8 * s),
+                              Text(
+                                'TemuTim',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16 * s,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Image.asset(
+                            'assets/temutim/Joyful TemuTim Verification Robot.png',
+                                  key: const ValueKey(
+                                    'verification-success-mascot',
+                                  ),
+                                  width: 235 * s,
+                                  height: 235 * s,
+                                  fit: BoxFit.contain,
+                                  semanticLabel: 'Maskot TemuTim merayakan verifikasi email berhasil',
+                                ),
+                                Positioned(
+                                  right: 2 * s,
+                                  top: 8 * s,
+                                  child: Container(
+                                    width: 48 * s,
+                                    height: 48 * s,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(0xFF7A0021)
+                                              .withValues(alpha: .18),
+                                          blurRadius: 18 * s,
+                                          offset: Offset(0, 6 * s),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Icon(
+                                      Icons.check_rounded,
+                                      color: brandRed,
+                                      size: 27 * s,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 18 * s),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Transform.translate(
+                offset: Offset(0, -30 * s),
+                child: Container(
+                  constraints: BoxConstraints(
+                    minHeight: math.max(0, constraints.maxHeight - 400 * s),
+                  ),
+                  padding: EdgeInsets.fromLTRB(
+                    28 * s,
+                    38 * s,
+                    28 * s,
+                    24 * s + MediaQuery.viewPaddingOf(context).bottom,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(34 * s),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'VERIFIKASI BERHASIL',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: brandRed,
+                          fontSize: 12 * s,
+                          height: 18 / 12,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.4 * s,
+                        ),
+                      ),
+                      SizedBox(height: 10 * s),
+                      Text(
+                          'Selamat datang di TemuTim',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: ink,
+                          fontFamily: 'Inter',
+                          fontSize: 27 * s,
+                          height: 35 / 27,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -.7 * s,
+                        ),
+                      ),
+                      SizedBox(height: 12 * s),
+                      Text(
+                        'Akunmu sudah terverifikasi',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: ink,
+                          fontSize: 15 * s,
+                          height: 22 / 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 6 * s),
+                      Text(
+                        'Silakan masuk menggunakan email dan kata sandimu untuk kembali ke TemuTim.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: secondary,
+                          fontSize: 13 * s,
+                          height: 20 / 13,
+                        ),
+                      ),
+                      SizedBox(height: 18 * s),
+                      if (successSeconds > 0)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            'Kembali ke Masuk dalam $successSeconds detik…',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: secondary,
+                              fontSize: 12 * s,
+                              height: 18 / 12,
+                            ),
+                          ),
+                        ),
+                      SizedBox(height: 18 * s),
+                      FilledButton(
+                        key: const ValueKey('verification-success-back'),
+                        onPressed: busy ? null : onBack,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: brandRed,
+                          foregroundColor: Colors.white,
+                          minimumSize: Size(double.infinity, 54 * s),
+                          shape: const StadiumBorder(),
+                          textStyle: TextStyle(
+                            fontFamily: 'Manrope',
+                            fontSize: 15 * s,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: const Text('Kembali ke Masuk'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
@@ -46,22 +258,17 @@ class VerificationView extends StatelessWidget {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final s = constraints.maxWidth / 390;
+          if (verified) return _success(context, constraints, s);
           return Stack(
             children: [
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
-                height: 286 * s,
+                height: 214 * s,
                 child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF781D32), brandRed, Color(0xFFED8294)],
-                      stops: [0, .65, 1],
-                    ),
-                  ),
+                  decoration: BoxDecoration(gradient: temutimWarmRedGradient),
+                  child: CustomPaint(painter: TemuTimWarmGradientArtwork()),
                 ),
               ),
               SingleChildScrollView(
@@ -69,7 +276,7 @@ class VerificationView extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(
-                      height: 220 * s,
+                      height: 190 * s,
                       child: Stack(
                         children: [
                           Positioned(
@@ -126,7 +333,7 @@ class VerificationView extends StatelessWidget {
                     Container(
                       key: const ValueKey('verification-panel'),
                       constraints: BoxConstraints(
-                        minHeight: math.max(0, constraints.maxHeight - 220 * s),
+                        minHeight: math.max(0, constraints.maxHeight - 190 * s),
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white,
@@ -140,7 +347,7 @@ class VerificationView extends StatelessWidget {
                           Padding(
                             padding: EdgeInsets.fromLTRB(
                               24 * s,
-                              48 * s,
+                              60 * s,
                               24 * s,
                               32 * s + MediaQuery.viewPaddingOf(context).bottom,
                             ),
@@ -164,7 +371,8 @@ class VerificationView extends StatelessWidget {
                                     color: ink,
                                     fontSize: 28 * s,
                                     height: 36 / 28,
-                                    fontWeight: FontWeight.w600,
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w700,
                                     letterSpacing: -.8 * s,
                                   ),
                                 ),
@@ -251,7 +459,7 @@ class VerificationView extends StatelessWidget {
                                           SizedBox(width: 12 * s),
                                           Expanded(
                                             child: Text(
-                                              'Klik tautan di email, lalu tekan Sudah verifikasi.',
+                                              'Buka tautan di email. Jika konfirmasi dilakukan di browser lain, kembali ke Masuk lalu masuk dengan akunmu.',
                                               style: TextStyle(
                                                 fontSize: 12 * s,
                                                 height: 18 / 12,
@@ -297,8 +505,13 @@ class VerificationView extends StatelessWidget {
                                     key: const ValueKey('verification-submit'),
                                     onPressed: busy ? null : onVerify,
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: brandRed,
+                                      backgroundColor: verified
+                                          ? brandRed
+                                          : const Color(0xFF9EA3AB),
                                       foregroundColor: Colors.white,
+                                      disabledBackgroundColor: const Color(
+                                        0xFF9EA3AB,
+                                      ),
                                       minimumSize: Size(
                                         double.infinity,
                                         56 * s,
@@ -319,7 +532,7 @@ class VerificationView extends StatelessWidget {
                                           ? 'Memproses…'
                                           : useCode
                                           ? 'Verifikasi email'
-                                          : 'Sudah verifikasi',
+                                          : 'Cek status verifikasi',
                                     ),
                                   ),
                                   SizedBox(height: 12 * s),
@@ -368,6 +581,8 @@ class VerificationView extends StatelessWidget {
                                     style: FilledButton.styleFrom(
                                       backgroundColor: brandRed,
                                       foregroundColor: Colors.white,
+                                      disabledBackgroundColor: brandRed
+                                          .withValues(alpha: .5),
                                       minimumSize: Size(
                                         double.infinity,
                                         56 * s,
@@ -378,7 +593,7 @@ class VerificationView extends StatelessWidget {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    child: const Text('Lengkapi profil'),
+                                    child: Text(continueLabel),
                                   ),
                                 ],
                                 TextButton(
@@ -396,27 +611,6 @@ class VerificationView extends StatelessWidget {
                                   child: const Text('Kembali ke Masuk'),
                                 ),
                               ],
-                            ),
-                          ),
-                          Positioned(
-                            top: -28 * s,
-                            right: 24 * s,
-                            child: Container(
-                              width: 64 * s,
-                              height: 64 * s,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFCF4F6),
-                                borderRadius: BorderRadius.circular(22 * s),
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 4 * s,
-                                ),
-                              ),
-                              child: Image.asset(
-                                'assets/temutim/robot.png',
-                                fit: BoxFit.contain,
-                                excludeFromSemantics: true,
-                              ),
                             ),
                           ),
                         ],

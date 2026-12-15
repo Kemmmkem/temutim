@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../widgets/entry_style.dart';
+import '../widgets/temutim_design_system.dart';
 import 'role_choice.dart';
 
 class OnboardingPage extends StatefulWidget {
@@ -16,17 +17,17 @@ class _OnboardingPageState extends State<OnboardingPage> {
   int _page = 0;
   final _scroll = ScrollController();
   static const _headlines = [
-    'Cari anggota untuk\ntim lombamu.',
+    'Temukan anggota\nyang tepat.',
     'Temukan anggota\nyang melengkapi tim.',
     'Undang kandidat.\nBangun tim bersama.',
   ];
   static const _bodies = [
-    'Temukan mahasiswa dengan skill yang\nmelengkapi kebutuhan tim lombamu.',
+    'Tentukan kebutuhan tim, lalu temukan mahasiswa dengan skill yang sesuai.',
     'AI mencocokkan kebutuhan tim dengan skill kandidat. Cek alasan rekomendasinya sebelum memilih.',
     'Kamu memilih siapa yang diundang. Calon anggota bebas menerima atau menolak undangan tim.',
   ];
   static const _support = [
-    'AI merekomendasikan. Kamu yang memilih.',
+    'Kebutuhan tim → kandidat yang relevan.',
     'Kebutuhan tim → skill kandidat → rekomendasi.',
     'AI membantu rekomendasi. Keputusan tetap di tanganmu.',
   ];
@@ -77,21 +78,52 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     left: 0,
                     right: 0,
                     height: 844 * scale,
-                    child: const DecoratedBox(
-                      decoration: BoxDecoration(
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
                         gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                           colors: [
-                            Color(0xFF781D32),
-                            Color(0xFFB8203B),
-                            brandRed,
-                            Color(0xFFED8294),
-                            Color(0xFFF8C7D0),
-                            Color(0xFFFFF4F6),
+                            Color(0xFF71001D),
+                            Color(0xFFA30A2B),
+                            Color(0xFFD41739),
+                            Color(0xFFF05263),
                           ],
-                          stops: [0, 0.1248, 0.2912, 0.3952, 0.468, 0.52],
+                          stops: [0, 0.36, 0.72, 1],
                         ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: statusHeight + 392 * scale,
+                    child: IgnorePointer(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                center: _page == 0
+                                    ? const Alignment(0, 0.28)
+                                    : const Alignment(0, 0.26),
+                                radius: 0.68,
+                                colors: const [
+                                  Color(0xE6FFD58A),
+                                  Color(0xB3FFAA63),
+                                  Color(0x66FF765F),
+                                  Color(0x00FF765F),
+                                ],
+                                stops: [0, 0.28, 0.52, 0.78],
+                              ),
+                            ),
+                          ),
+                          const CustomPaint(
+                            painter: TemuTimWarmGradientArtwork(),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -161,13 +193,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                     height: 336 * scale,
                                     child: _page == 0
                                         ? const _FeatureIllustration()
-                                        : Image.asset(
-                                            'assets/temutim/onboarding-art-${_page + 1}.png',
-                                            fit: BoxFit.contain,
-                                            semanticLabel: _page == 1
-                                                ? 'Ilustrasi rekomendasi Nadia, Dimas, dan Alya berdasarkan kebutuhan skill tim.'
-                                                : 'Ilustrasi tim dengan peran riset, desain, dan pitching. Bergabung setelah undangan diterima.',
-                                          ),
+                                        : _page == 1
+                                        ? const _MatchingIllustration()
+                                        : const _InvitationIllustration(),
                                   ),
                                 ],
                               ),
@@ -204,7 +232,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
                                                 color: ink,
                                                 fontSize: 28 * scale,
                                                 height: 36 / 28,
-                                                fontWeight: FontWeight.w600,
+                                                fontFamily: 'Inter',
+                                                fontWeight: FontWeight.w700,
                                                 letterSpacing: -0.8 * scale,
                                               ),
                                             ),
@@ -394,7 +423,8 @@ class _FeatureIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     image: true,
-    label: 'Ilustrasi fitur dengan data contoh: tim Business Case membutuhkan dua anggota. Nadia direkomendasikan untuk riset.',
+    label:
+        'Maskot TemuTim menggunakan kaca pembesar untuk mencari anggota tim.',
     child: ExcludeSemantics(
       child: MediaQuery.withNoTextScaling(
         child: FittedBox(
@@ -405,156 +435,13 @@ class _FeatureIllustration extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned(
-                  left: 48,
-                  top: 20,
-                  width: 258,
-                  height: 156,
-                  child: _IllustrationCard(
-                    key: const ValueKey('onboarding-need-card'),
-                    padding: 16,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'KEBUTUHAN TIM LOMBA',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: brandRed,
-                            fontSize: 10,
-                            height: 1.4,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Business Case',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: ink,
-                            fontSize: 18,
-                            height: 24 / 18,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.4,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          '2 anggota dibutuhkan',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: secondary,
-                            fontSize: 12,
-                            height: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.start,
-                          children: [
-                            for (final skill in ['Riset', 'Pitching'])
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Container(
-                                  width: skill == 'Riset' ? 65 : 83,
-                                  height: 26,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: soft,
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                  child: Text(
-                                    skill,
-                                    style: const TextStyle(
-                                      color: brandRed,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const Positioned(
-                  left: 244,
-                  top: 178,
-                  child: Icon(
-                    Icons.arrow_downward_rounded,
-                    color: brandRed,
-                    size: 26,
-                  ),
-                ),
-                Positioned(
-                  left: 134,
-                  top: 210,
-                  width: 232,
-                  height: 92,
-                  child: _IllustrationCard(
-                    padding: 12,
-                    radius: 16,
-                    child: Row(
-                      children: [
-                        const CircleAvatar(
-                          radius: 18,
-                          backgroundColor: soft,
-                          child: Text(
-                            'N',
-                            style: TextStyle(color: brandRed, fontSize: 14),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'REKOMENDASI',
-                                style: TextStyle(
-                                  color: brandRed,
-                                  fontSize: 10,
-                                  height: 1.4,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.6,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Nadia · Riset',
-                                style: TextStyle(
-                                  color: ink,
-                                  fontSize: 14,
-                                  height: 20 / 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Skill sesuai kebutuhan',
-                                style: TextStyle(
-                                  color: secondary,
-                                  fontSize: 11,
-                                  height: 16 / 11,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 12,
-                  top: 174,
-                  width: 142,
-                  height: 142,
+                  left: 65,
+                  top: 42,
+                  width: 260,
+                  height: 286,
                   child: Image.asset(
-                    'assets/temutim/robot.png',
+                    'assets/temutim/robot-search-team.png',
+                    key: const ValueKey('onboarding-search-mascot'),
                     fit: BoxFit.contain,
                   ),
                 ),
@@ -567,30 +454,74 @@ class _FeatureIllustration extends StatelessWidget {
   );
 }
 
-class _IllustrationCard extends StatelessWidget {
-  const _IllustrationCard({
-    super.key,
-    required this.child,
-    required this.padding,
-    this.radius = 24,
-  });
-  final Widget child;
-  final double padding;
-  final double radius;
+class _MatchingIllustration extends StatelessWidget {
+  const _MatchingIllustration();
+
   @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.all(padding),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(radius),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x14132238),
-          offset: Offset(0, 8),
-          blurRadius: 20,
+  Widget build(BuildContext context) => Semantics(
+    image: true,
+    label: 'Maskot TemuTim membantu mencocokkan kebutuhan tim dengan skill kandidat.',
+    child: ExcludeSemantics(
+      child: MediaQuery.withNoTextScaling(
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: 390,
+            height: 336,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 65,
+                  top: 42,
+                  width: 260,
+                  height: 286,
+                  child: Image.asset(
+                    'assets/temutim/robot-match-team.png',
+                    key: const ValueKey('onboarding-match-mascot'),
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-      ],
+      ),
     ),
-    child: child,
+  );
+}
+
+class _InvitationIllustration extends StatelessWidget {
+  const _InvitationIllustration();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    image: true,
+    label: 'Maskot TemuTim mengirim undangan kandidat dan mengajak membangun tim bersama.',
+    child: ExcludeSemantics(
+      child: MediaQuery.withNoTextScaling(
+        child: FittedBox(
+          fit: BoxFit.contain,
+          child: SizedBox(
+            width: 390,
+            height: 336,
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 65,
+                  top: 42,
+                  width: 260,
+                  height: 286,
+                  child: Image.asset(
+                    'assets/temutim/robot-invite-team.png',
+                    key: const ValueKey('onboarding-invite-mascot'),
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }

@@ -74,7 +74,69 @@ Future<void> form(
   await tester.pumpAndSettle();
 }
 
+Future<void> fillRequiredMemberSkills(
+  WidgetTester tester, {
+  required int members,
+}) async {
+  for (var index = 1; index < members; index++) {
+    final tab = find.byKey(ValueKey('team-member-tab-$index'));
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pump();
+    final skill = find.byKey(const ValueKey('team-skill-Riset'));
+    await tester.ensureVisible(skill);
+    await tester.tap(skill);
+    await tester.pump();
+  }
+}
+
 void main() {
+  test(
+    'forMember isolates one slot while preserving the saved team identity',
+    () {
+      final source = TeamNeed(
+        id: 'need-1',
+        ownerUserId: 'owner-1',
+        competitionId: 'Business',
+        competitionCategory: 'Business case',
+        name: 'Tim Slot',
+        role: 'Riset & analisis',
+        additionalMembers: 2,
+        skills: const ['Analisis bisnis', 'Riset', 'Pitching'],
+        memberSkills: const {
+          'Anggota 1': ['Analisis bisnis'],
+          'Anggota 2': ['Riset', 'Pitching'],
+        },
+        revision: 3,
+      );
+
+      final first = source.forMember(1);
+      final second = source.forMember(2);
+
+      expect(first.skills, ['Analisis bisnis']);
+      expect(first.memberSkills, const {
+        'Anggota 1': ['Analisis bisnis'],
+      });
+      expect(second.skills, ['Riset', 'Pitching']);
+      expect(second.memberSkills, const {
+        'Anggota 2': ['Riset', 'Pitching'],
+      });
+      expect(second.id, source.id);
+      expect(second.ownerUserId, source.ownerUserId);
+      expect(second.competitionId, source.competitionId);
+      expect(second.revision, source.revision);
+
+      final legacy = TeamNeed(
+        competitionId: 'Business',
+        name: 'Tim Lama',
+        role: 'Riset & analisis',
+        additionalMembers: 2,
+        skills: const ['Riset'],
+      );
+      expect(legacy.forMember(2).skills, ['Riset']);
+    },
+  );
+
   setUpAll(() async {
     await (FontLoader(
       'Manrope',
@@ -155,6 +217,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('team-skill-Riset')));
       await tester.pump();
+      await fillRequiredMemberSkills(tester, members: 4);
       await tester.tap(find.byKey(const ValueKey('team-save')));
       await tester.pumpAndSettle();
       expect(repo.items.single.role, 'Strategi bisnis');
@@ -170,6 +233,7 @@ void main() {
       final teams = TeamWorkspace(uid: 'alice', repository: repo);
       addTearDown(teams.dispose);
       await form(tester, teams);
+      await fillRequiredMemberSkills(tester, members: 2);
       await tester.enterText(
         find.byKey(const ValueKey('team-name')),
         'Tim Server',
@@ -214,6 +278,7 @@ void main() {
     final teams = TeamWorkspace(uid: 'alice', repository: repo);
     addTearDown(teams.dispose);
     await form(tester, teams);
+    await fillRequiredMemberSkills(tester, members: 2);
     await tester.enterText(
       find.byKey(const ValueKey('team-name')),
       'Tim Offline',
@@ -262,13 +327,14 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('home-detail-Business')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bentuk Tim'));
+      await tester.tap(find.text('Cari tim'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('team-name')),
         'Tim Kolaborasi',
       );
       await tester.pump();
+      await fillRequiredMemberSkills(tester, members: 2);
       await tester.tap(find.byKey(const ValueKey('team-save')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lihat timmu'));
@@ -411,13 +477,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lihat detail lomba'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bentuk Tim'));
+    await tester.tap(find.text('Cari tim'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('team-name')),
       'Tim Jelajah',
     );
     await tester.pump();
+    await fillRequiredMemberSkills(tester, members: 2);
     await tester.tap(find.byKey(const ValueKey('team-save')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lihat timmu'));

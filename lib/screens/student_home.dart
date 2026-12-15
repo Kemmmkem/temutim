@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,11 +6,17 @@ import 'package:flutter/services.dart';
 
 import '../models/student_profile.dart';
 import '../models/competition_preview.dart';
+import '../models/competition.dart';
 import '../widgets/student_navigation.dart';
 import 'competition_detail_page.dart';
 import 'competition_explore_page.dart';
 import '../services/team_repository.dart';
+import '../services/competition_repository.dart';
+import '../widgets/competition_poster_image.dart';
+import '../widgets/temutim_design_system.dart';
+import '../widgets/authenticated_brand_header.dart';
 import 'my_teams_page.dart';
+import '../services/team_invitation_store.dart';
 export '../models/competition_preview.dart' show HomeTeam;
 
 class StudentHomePage extends StatefulWidget {
@@ -17,13 +24,23 @@ class StudentHomePage extends StatefulWidget {
     super.key,
     required this.profile,
     required this.onProfile,
+    this.onInvitations,
+    this.invitationCount = 0,
+    this.onFacultyAvailability,
     this.team,
     this.teams,
+    this.competitionRepository,
+    this.teamStore,
   });
   final StudentProfile profile;
   final VoidCallback onProfile;
+  final VoidCallback? onInvitations;
+  final int invitationCount;
+  final VoidCallback? onFacultyAvailability;
   final HomeTeam? team;
   final TeamWorkspace? teams;
+  final CompetitionRepository? competitionRepository;
+  final TeamInvitationStore? teamStore;
   @override
   State<StudentHomePage> createState() => _StudentHomePageState();
 }
@@ -33,13 +50,41 @@ class _StudentHomePageState extends State<StudentHomePage> {
   final _competitionKey = GlobalKey(), _teamKey = GlobalKey();
   String _category = 'Semua', _tab = 'Beranda';
   bool _exploring = false, _showingTeams = false;
+  List<CompetitionPreview> _published = const [];
+  StreamSubscription<List<Competition>>? _competitionSubscription;
+  bool _competitionLoading = false;
+  String? _competitionError;
   @override
   void initState() {
     super.initState();
     widget.teams?.addListener(_teamChanged);
+    _listenToCompetitions();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) widget.teams?.load();
     });
+  }
+
+  void _listenToCompetitions() {
+    final repository = widget.competitionRepository;
+    if (repository == null) return;
+    _competitionLoading = true;
+    _competitionSubscription = repository.watchPublished().listen(
+      (values) {
+        if (!mounted) return;
+        setState(() {
+          _published = values.map(CompetitionPreview.fromCompetition).toList();
+          _competitionLoading = false;
+          _competitionError = null;
+        });
+      },
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _competitionLoading = false;
+          _competitionError = 'Informasi lomba belum dapat dimuat.';
+        });
+      },
+    );
   }
 
   void _teamChanged() {
@@ -68,6 +113,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
           builder: (_) => MyTeamsPage(
             teams: widget.teams,
             ownerName: widget.profile.fullName,
+            teamStore: widget.teamStore,
           ),
         ),
       );
@@ -80,6 +126,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
   @override
   void dispose() {
     widget.teams?.removeListener(_teamChanged);
+    _competitionSubscription?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -109,6 +156,10 @@ class _StudentHomePageState extends State<StudentHomePage> {
   }
 
   void _navigate(String tab) {
+    if (tab == 'Undangan') {
+      widget.onInvitations?.call();
+      return;
+    }
     if (tab == 'Lomba') {
       _explore();
       return;
@@ -142,6 +193,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
           builder: (_) => CompetitionExplorePage(
             teams: widget.teams,
             ownerName: widget.profile.fullName,
+            repository: widget.competitionRepository,
           ),
         ),
       );
@@ -151,52 +203,6 @@ class _StudentHomePageState extends State<StudentHomePage> {
     if (mounted && destination != null) _navigate(destination);
   }
 
-  Future<void> _sheet(String title, List<Widget> children) =>
-      showModalBottomSheet<void>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        backgroundColor: Colors.white,
-        builder: (sheetContext) => SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: 'Manrope',
-                      fontSize: 22,
-                      height: 1.4,
-                      fontWeight: FontWeight.w600,
-                      color: homeInk,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ...children,
-                  const SizedBox(height: 20),
-                  TextButton(
-                    onPressed: () => Navigator.pop(sheetContext),
-                    child: const Text(
-                      'Tutup',
-                      style: TextStyle(color: homeRed),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-  void _invitations() => _sheet('Undangan', [
-    const Text(
-      'Undangan timmu akan muncul di sini.',
-      style: TextStyle(fontFamily: 'Manrope', color: homeMuted, height: 1.6),
-    ),
-  ]);
   Future<void> _detail(CompetitionPreview item) async {
     final destination = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
@@ -221,85 +227,66 @@ class _StudentHomePageState extends State<StudentHomePage> {
       body: LayoutBuilder(
         builder: (context, constraints) {
           final s = constraints.maxWidth / 390;
-          final top = math.max(44 * s, MediaQuery.viewPaddingOf(context).top);
+          final top = MediaQuery.viewPaddingOf(context).top + 32;
           final bottom = math.max(
             34 * s,
             MediaQuery.viewPaddingOf(context).bottom,
           );
           final name = widget.profile.fullName.trim();
-          final first = name.isEmpty ? '' : name.split(RegExp(r'\s+')).first;
-          final items = competitionPreviews.where(
+          final source = widget.competitionRepository == null
+              ? competitionPreviews
+              : _published;
+          final items = source.where(
             (c) => _category == 'Semua' || c.category == _category,
           );
           return Column(
             children: [
               SizedBox(height: top),
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24 * s),
-                child: SizedBox(
-                  height: 60 * s,
-                  child: Row(
-                    children: [
-                      Image.asset(
-                        'assets/temutim/brand-mark.png',
-                        width: 25 * s,
-                        height: 25 * s,
-                        color: homeRed,
-                        excludeFromSemantics: true,
-                      ),
-                      SizedBox(width: 7 * s),
-                      Text(
-                        'TemuTim',
-                        style: _text(
-                          20,
-                          28,
-                          s,
-                          weight: FontWeight.w600,
-                        ).copyWith(letterSpacing: -.6 * s),
-                      ),
-                      const Spacer(),
-                      _headerAction(
-                        'Undangan',
-                        const ValueKey('home-invitations'),
-                        s,
-                        _invitations,
-                        Image.asset(
-                          'assets/temutim/home-mail.png',
-                          color: homeRed,
-                          width: 21 * s,
-                          height: 21 * s,
-                          excludeFromSemantics: true,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: AuthenticatedBrandHeader(
+                  role: AuthenticatedHeaderRole.student,
+                  trailing: Semantics(
+                    label: 'Buka profil mahasiswa',
+                    button: true,
+                    child: Material(
+                      color: homePink,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        key: const ValueKey('home-avatar'),
+                        onTap: widget.onProfile,
+                        customBorder: const CircleBorder(),
+                        child: SizedBox(
+                          width: 40 * s,
+                          height: 40 * s,
+                          child: Center(
+                            child: Text(
+                              name.isEmpty
+                                  ? '?'
+                                  : name.characters.first.toUpperCase(),
+                              style: _text(16, 24, s, color: homeRed),
+                            ),
+                          ),
                         ),
-                        homeSurface,
                       ),
-                      SizedBox(width: 12 * s),
-                      _headerAction(
-                        'Buka profil',
-                        const ValueKey('home-avatar'),
-                        s,
-                        widget.onProfile,
-                        Text(
-                          name.isEmpty
-                              ? '?'
-                              : name.characters.first.toUpperCase(),
-                          style: _text(16, 24, s, color: homeRed),
-                        ),
-                        homePink,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-              SizedBox(height: 4 * s),
+              const SizedBox(height: authenticatedHeaderContentGap),
               Expanded(
                 child: SingleChildScrollView(
                   key: const ValueKey('home-scroll'),
                   controller: _scroll,
-                  padding: EdgeInsets.fromLTRB(24 * s, 16 * s, 24 * s, 24 * s),
+                  padding: EdgeInsets.fromLTRB(20 * s, 0, 20 * s, 24 * s),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _hero(first, s),
+                      _hero(s),
+                      if (widget.onFacultyAvailability != null) ...[
+                        SizedBox(height: 12 * s),
+                        _facultyCollaborationCard(s),
+                      ],
                       SizedBox(height: 16 * s),
                       _teamCard(s),
                       SizedBox(height: 24 * s),
@@ -396,6 +383,25 @@ class _StudentHomePageState extends State<StudentHomePage> {
                             ),
                           ),
                           SizedBox(height: 12 * s),
+                          if (_competitionLoading)
+                            const LinearProgressIndicator(minHeight: 2),
+                          if (_competitionError != null) ...[
+                            Text(
+                              _competitionError!,
+                              style: _text(12, 18, s, color: homeRed),
+                            ),
+                            SizedBox(height: 12 * s),
+                          ],
+                          if (!_competitionLoading &&
+                              _competitionError == null &&
+                              items.isEmpty)
+                            Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16 * s),
+                              child: Text(
+                                'Belum ada lomba aktif untuk kategori ini.',
+                                style: _text(12, 18, s, color: homeMuted),
+                              ),
+                            ),
                           for (final item in items) ...[
                             _competition(item, s),
                             SizedBox(height: 12 * s),
@@ -410,6 +416,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
                 selected: _tab,
                 onSelected: _navigate,
                 scale: s,
+                invitationCount: widget.invitationCount,
               ),
               SizedBox(height: bottom),
             ],
@@ -419,130 +426,146 @@ class _StudentHomePageState extends State<StudentHomePage> {
     ),
   );
 
-  Widget _headerAction(
-    String label,
-    Key key,
-    double s,
-    VoidCallback onTap,
-    Widget child,
-    Color color,
-  ) => Semantics(
-    label: label,
-    button: true,
-    child: Material(
-      color: color,
-      shape: const CircleBorder(),
-      child: InkWell(
-        key: key,
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: 44 * s,
-          height: 44 * s,
-          child: Center(child: child),
-        ),
-      ),
-    ),
-  );
-
-  Widget _hero(String first, double s) => Container(
+  Widget _hero(double s) => Container(
     key: const ValueKey('home-hero'),
-    height: 176 * s,
+    height: 112 * s,
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24 * s),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF781D32), homeRed, Color(0xFFED8294)],
-        stops: [0, .65, 1],
-      ),
+      borderRadius: BorderRadius.circular(20 * s),
+      gradient: temutimWarmRedGradient,
     ),
     child: Stack(
       children: [
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(painter: TemuTimWarmGradientArtwork()),
+          ),
+        ),
         Positioned(
-          left: 20 * s,
+          left: 16 * s,
           top: 16 * s,
-          width: 202 * s,
+          width: 222 * s,
           child: Text(
-            first.isEmpty ? 'Halo' : 'Halo, $first',
+            'Mulai dari lombanya.',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: _text(
-              13,
-              20,
+              17,
+              23,
               s,
               color: Colors.white,
-              weight: FontWeight.w500,
-            ),
+              weight: FontWeight.w700,
+            ).copyWith(letterSpacing: -.25 * s),
           ),
         ),
         Positioned(
-          left: 20 * s,
-          top: 42 * s,
-          width: 202 * s,
-          height: 60 * s,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.topLeft,
-            child: Text(
-              'Temukan lomba.\nBangun timmu.',
-              style: _text(
-                24,
-                30,
-                s,
-                color: Colors.white,
-                weight: FontWeight.w600,
-              ).copyWith(letterSpacing: -.5 * s),
-            ),
+          left: 16 * s,
+          top: 46 * s,
+          width: 224 * s,
+          child: Text(
+            'Pilih tantangan, lalu cari anggota untuk melengkapi tim.',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: _text(11, 16, s, color: Colors.white.withValues(alpha: .94)),
           ),
         ),
         Positioned(
-          left: 20 * s,
-          top: 116 * s,
-          width: 166 * s,
-          height: 44 * s,
-          child: MediaQuery.withNoTextScaling(
-            child: Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(22 * s),
-              child: InkWell(
-                onTap: () => _navigate('Lomba'),
-                borderRadius: BorderRadius.circular(22 * s),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 14 * s),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Jelajahi lomba',
-                        style: _text(
-                          13,
-                          20,
-                          s,
-                          color: homeRed,
-                          weight: FontWeight.w600,
-                        ),
-                      ),
-                      studentIcon('arrowright', 16 * s, color: homeRed),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 222 * s,
-          top: 64 * s,
-          width: 104 * s,
-          height: 104 * s,
+          right: 7 * s,
+          top: 7 * s,
+          width: 92 * s,
+          height: 98 * s,
           child: Image.asset(
-            'assets/temutim/robot.png',
+            'assets/temutim/robot-celebration.png',
             fit: BoxFit.contain,
             excludeFromSemantics: true,
           ),
         ),
+        Positioned.fill(
+          child: Semantics(
+            button: true,
+            label: 'Mulai mencari lomba',
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: () => _navigate('Lomba'),
+                borderRadius: BorderRadius.circular(20 * s),
+              ),
+            ),
+          ),
+        ),
       ],
+    ),
+  );
+
+  Widget _facultyCollaborationCard(double s) => Semantics(
+    button: true,
+    label: 'Atur kesiapan kolaborasi dengan dosen',
+    child: Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: temutimCardBorderColor),
+        borderRadius: BorderRadius.circular(18 * s),
+      ),
+      child: InkWell(
+        key: const ValueKey('home-faculty-availability'),
+        onTap: widget.onFacultyAvailability,
+        borderRadius: BorderRadius.circular(18 * s),
+        child: Padding(
+          padding: EdgeInsets.all(14 * s),
+          child: Row(
+            children: [
+              Container(
+                width: 46 * s,
+                height: 46 * s,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: homePink,
+                  borderRadius: BorderRadius.circular(14 * s),
+                ),
+                child: Icon(
+                  Icons.handshake_outlined,
+                  color: homeRed,
+                  size: 23 * s,
+                ),
+              ),
+              SizedBox(width: 12 * s),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Kolaborasi dengan dosen',
+                      style: _text(14, 20, s, weight: FontWeight.w700),
+                    ),
+                    SizedBox(height: 3 * s),
+                    Text(
+                      'Bersedia terlibat? Atur skill dan waktu luangmu.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: _text(11, 17, s, color: homeMuted),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 8 * s),
+              Container(
+                width: 32 * s,
+                height: 32 * s,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: homePink,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  color: homeRed,
+                  size: 18 * s,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 
@@ -560,10 +583,9 @@ class _StudentHomePageState extends State<StudentHomePage> {
     return Material(
       key: _teamKey,
       color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20 * s),
-        side: const BorderSide(color: homeBorder),
-      ),
+      elevation: 1,
+      shadowColor: temutimCardShadowColor,
+      shape: homeCardShape(large: true),
       child: InkWell(
         onTap: () => _navigate(team != null ? 'Tim' : 'Lomba'),
         borderRadius: BorderRadius.circular(20 * s),
@@ -622,84 +644,98 @@ class _StudentHomePageState extends State<StudentHomePage> {
   Widget _competition(CompetitionPreview item, double s) => Container(
     key: ValueKey('home-card-${item.id}'),
     constraints: BoxConstraints(minHeight: 188 * s),
-    padding: EdgeInsets.all(16 * s),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20 * s),
-      border: Border.all(color: homeBorder),
-    ),
+    clipBehavior: Clip.antiAlias,
+    decoration: homeCardDecoration(large: true),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: 14 * s,
-                vertical: 4 * s,
+        if (item.posterUrl != null) ...[
+          CompetitionPosterImage(
+            path: item.posterUrl,
+            height: 190 * s,
+            radius: 0,
+          ),
+        ],
+        Padding(
+          padding: EdgeInsets.all(16 * s),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 14 * s,
+                      vertical: 4 * s,
+                    ),
+                    decoration: BoxDecoration(
+                      color: homePink,
+                      borderRadius: BorderRadius.circular(20 * s),
+                    ),
+                    child: Text(
+                      item.type,
+                      style: _text(
+                        12,
+                        16,
+                        s,
+                        color: homeRed,
+                        weight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    item.deadline,
+                    style: _text(12, 18, s, color: homeMuted),
+                  ),
+                ],
               ),
-              decoration: BoxDecoration(
-                color: homePink,
-                borderRadius: BorderRadius.circular(20 * s),
+              SizedBox(height: 8 * s),
+              Text(item.name, style: _text(16, 24, s, weight: FontWeight.w600)),
+              SizedBox(height: 6 * s),
+              Row(
+                children: [
+                  studentIcon('users', 16 * s, color: homeMuted),
+                  SizedBox(width: 6 * s),
+                  Expanded(
+                    child: Text(
+                      item.members,
+                      style: _text(12, 18, s, color: homeMuted),
+                    ),
+                  ),
+                ],
               ),
-              child: Text(
-                item.type,
-                style: _text(
-                  12,
-                  16,
-                  s,
-                  color: homeRed,
-                  weight: FontWeight.w500,
-                ),
-              ),
-            ),
-            const Spacer(),
-            Text(item.deadline, style: _text(12, 18, s, color: homeMuted)),
-          ],
-        ),
-        SizedBox(height: 8 * s),
-        Text(item.name, style: _text(16, 24, s, weight: FontWeight.w600)),
-        SizedBox(height: 6 * s),
-        Row(
-          children: [
-            studentIcon('users', 16 * s, color: homeMuted),
-            SizedBox(width: 6 * s),
-            Expanded(
-              child: Text(
-                item.members,
+              SizedBox(height: 6 * s),
+              Text(
+                'Skill relevan: ${item.skills}',
                 style: _text(12, 18, s, color: homeMuted),
               ),
-            ),
-          ],
-        ),
-        SizedBox(height: 6 * s),
-        Text(
-          'Skill relevan: ${item.skills}',
-          style: _text(12, 18, s, color: homeMuted),
-        ),
-        SizedBox(height: 8 * s),
-        InkWell(
-          key: ValueKey('home-detail-${item.id}'),
-          onTap: () => _detail(item),
-          borderRadius: BorderRadius.circular(8 * s),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: 44 * s),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Detail lomba',
-                  style: _text(
-                    13,
-                    20,
-                    s,
-                    color: homeRed,
-                    weight: FontWeight.w600,
+              SizedBox(height: 8 * s),
+              InkWell(
+                key: ValueKey('home-detail-${item.id}'),
+                onTap: () => _detail(item),
+                borderRadius: BorderRadius.circular(8 * s),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: 44 * s),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Detail lomba',
+                        style: _text(
+                          13,
+                          20,
+                          s,
+                          color: homeRed,
+                          weight: FontWeight.w600,
+                        ),
+                      ),
+                      studentIcon('arrowright', 18 * s, color: homeRed),
+                    ],
                   ),
                 ),
-                studentIcon('arrowright', 18 * s, color: homeRed),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],

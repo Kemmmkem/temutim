@@ -2,10 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/student_profile.dart';
 import 'account_service.dart';
@@ -15,8 +13,25 @@ abstract class ProfileRepository {
   Future<StudentProfile> save(
     AccountUser user,
     StudentProfile data,
-    PortfolioSelection? file,
+    PortfolioSelection? portfolioFile,
+    PortfolioSelection? certificateFile,
   );
+}
+
+class PreviewProfileRepository implements ProfileRepository {
+  final Map<String, StudentProfile> _profiles = {};
+  @override
+  Future<StudentProfile?> load(String uid) async => _profiles[uid];
+  @override
+  Future<StudentProfile> save(
+    AccountUser user,
+    StudentProfile data,
+    PortfolioSelection? portfolioFile,
+    PortfolioSelection? certificateFile,
+  ) async {
+    _profiles[user.uid] = data;
+    return data;
+  }
 }
 
 abstract class ProfileDraftStore {
@@ -43,139 +58,237 @@ class LocalProfileDraftStore implements ProfileDraftStore {
   Future<void> clear(String uid) => _prefs.remove('profile-draft-v1-$uid');
 }
 
-class FirebaseProfileRepository implements ProfileRepository {
+class SupabaseProfileRepository implements ProfileRepository {
+  SupabaseProfileRepository({required this._client});
+
+  final SupabaseClient _client;
+
   Future<void> _check(String uid) async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _client.auth.currentUser;
     if (user == null ||
-        user.uid != uid ||
-        !user.emailVerified ||
-        !RegExp(r'^[^\s@]+@upi\.edu$').hasMatch(user.email ?? '')) {
+        user.id != uid ||
+        user.emailConfirmedAt == null ||
+        !RegExp(r'^[^\s@]+@(student\.)?upi\.edu$').hasMatch(user.email ?? '')) {
       throw const ProfileProblem(
         'Masuk dan verifikasi email kampusmu terlebih dahulu.',
       );
     }
-    // Rules use verified claims from the token, not only the local User flag.
-    await user.getIdToken(true).timeout(const Duration(seconds: 12));
   }
 
   @override
   Future<StudentProfile?> load(String uid) async {
-    await _check(uid);
-    final snapshot = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .get(const GetOptions(source: Source.server))
-        .timeout(const Duration(seconds: 12));
-    return snapshot.exists ? StudentProfile.fromJson(snapshot.data()!) : null;
+    try {
+      await _check(uid);
+      final row = await _client
+          .from('student_profiles')
+          .select()
+          .eq('user_id', uid)
+          .maybeSingle();
+      return row == null ? null : StudentProfile.fromDatabaseRow(row);
+    } on ProfileProblem {
+      rethrow;
+    } on PostgrestException catch (error) {
+      throw _profilePostgrestProblem(error);
+    } on TimeoutException {
+      throw const ProfileProblem(
+        'Profil belum termuat. Periksa koneksi lalu coba lagi.',
+      );
+    } catch (_) {
+      throw const ProfileProblem(
+        'Profil belum dapat dimuat. Periksa koneksi lalu coba lagi.',
+      );
+    }
+  }
+
+  Future<Map<String, dynamic>> _upload(
+    String uid,
+    String bucket,
+    PortfolioSelection file,
+  ) async {
+    final suffix = List.generate(
+      16,
+      (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final extension = file.name.contains('.')
+        ? file.name.split('.').last
+        : 'bin';
+    final path = '$uid/$suffix.$extension';
+    try {
+      await _client.storage
+          .from(bucket)
+          .uploadBinary(
+            path,
+            file.bytes,
+            fileOptions: FileOptions(
+              contentType: file.contentType,
+              upsert: false,
+            ),
+          )
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw ProfileProblem(
+        bucket == 'certificates'
+            ? 'Sertifikat belum berhasil diunggah. Coba lagi.'
+            : 'Portofolio belum berhasil diunggah. Coba lagi.',
+      );
+    } catch (_) {
+      throw ProfileProblem(
+        bucket == 'certificates'
+            ? 'Sertifikat belum berhasil diunggah. Coba lagi.'
+            : 'Portofolio belum berhasil diunggah. Coba lagi.',
+      );
+    }
+    return {
+      'bucket': bucket,
+      'path': path,
+      'name': file.name,
+      'size': file.bytes.length,
+      'contentType': file.contentType,
+    };
+  }
+
+  Future<void> _deleteObject(String bucket, Map<String, dynamic>? value) async {
+    final path = value?['path'];
+    if (path is! String || path.isEmpty) return;
+    try {
+      await _client.storage.from(bucket).remove([path]);
+    } catch (_) {
+      // A committed profile keeps the new reference; cleanup can be retried later.
+    }
   }
 
   @override
   Future<StudentProfile> save(
     AccountUser user,
     StudentProfile data,
-    PortfolioSelection? file,
+    PortfolioSelection? portfolioFile,
+    PortfolioSelection? certificateFile,
   ) async {
-    await _check(user.uid);
     if (!data.isComplete) {
       throw const ProfileProblem(
         'Lengkapi nama, NIM, prodi, skill, dan minat lombamu.',
       );
     }
-    final doc = FirebaseFirestore.instance.collection('users').doc(user.uid);
-    // Check Firestore access before attempting an optional upload.
-    final beforeUpload = await doc
-        .get(const GetOptions(source: Source.server))
-        .timeout(const Duration(seconds: 12));
-    if (beforeUpload.exists && beforeUpload.data()?['schemaVersion'] != 1) {
-      throw const ProfileProblem('Versi profil ini belum dapat diperbarui.');
-    }
-    Map<String, dynamic>? uploadedPortfolio;
-    if (file != null) {
-      final suffix = List.generate(
-        16,
-        (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
-      ).join();
-      final ref = FirebaseStorage.instance.ref(
-        'portfolios/${user.uid}/$suffix',
-      );
-      final task = ref.putData(
-        file.bytes,
-        SettableMetadata(contentType: file.contentType),
-      );
-      try {
-        await task.timeout(
-          const Duration(seconds: 60),
-          onTimeout: () async {
-            await task.cancel();
-            throw TimeoutException('upload');
-          },
-        );
-      } catch (error) {
-        throw const ProfileProblem(
-          'Portofolio belum berhasil diunggah. Coba lagi, atau simpan tanpa file terlebih dahulu.',
+    await _check(user.uid);
+    final uploaded = <String, Map<String, dynamic>>{};
+    try {
+      final oldRow = await _client
+          .from('student_profiles')
+          .select()
+          .eq('user_id', user.uid)
+          .maybeSingle();
+      if (oldRow != null && oldRow['schema_version'] != 1) {
+        throw const ProfileProblem('Versi profil ini belum dapat diperbarui.');
+      }
+      final existing = oldRow == null
+          ? null
+          : StudentProfile.fromDatabaseRow(oldRow);
+      final merged = existing == null ? data : data.mergeDraftOver(existing);
+      if (portfolioFile != null) {
+        uploaded['portfolio'] = await _upload(
+          user.uid,
+          'portfolios',
+          portfolioFile,
         );
       }
-      uploadedPortfolio = {
-        'path': ref.fullPath,
-        'name': file.name,
-        'size': file.bytes.length,
-        'contentType': file.contentType,
+      if (certificateFile != null) {
+        uploaded['certificate'] = await _upload(
+          user.uid,
+          'certificates',
+          certificateFile,
+        );
+      }
+      final saved = StudentProfile.fromJson({
+        ...merged.toJson(),
+        if (uploaded['portfolio'] != null) 'portfolio': uploaded['portfolio'],
+        if (uploaded['certificate'] != null)
+          'certificate': uploaded['certificate'],
+      });
+      if (!saved.isComplete) {
+        throw const ProfileProblem(
+          'Lengkapi nama, NIM, prodi, skill, dan minat lombamu.',
+        );
+      }
+      final revision = (oldRow?['revision'] as num?)?.toInt() ?? 0;
+      final payload = {
+        ...saved.toDatabaseRow(),
+        'user_id': user.uid,
+        'revision': revision + 1,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
-    }
-    try {
-      return await FirebaseFirestore.instance.runTransaction<StudentProfile>(
-        (tx) async {
-          final existing = await tx.get(doc);
-          if (existing.exists && existing.data()?['schemaVersion'] != 1) {
-            throw const ProfileProblem(
-              'Versi profil ini belum dapat diperbarui.',
-            );
-          }
-          // Re-read and merge on every transaction attempt. A failed page load
-          // must never turn unseen optional server data into empty form values.
-          final merged = existing.exists
-              ? data.mergeDraftOver(StudentProfile.fromJson(existing.data()!))
-              : data;
-          final saved = StudentProfile.fromJson({
-            ...merged.toJson(),
-            'portfolio': ?uploadedPortfolio,
-          });
-          if (!saved.isComplete) {
-            throw const ProfileProblem(
-              'Lengkapi nama, NIM, prodi, skill, dan minat lombamu.',
-            );
-          }
-          tx.set(doc, {
-            ...saved.toJson(),
-            'createdAt':
-                existing.data()?['createdAt'] ?? FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-          return saved;
-        },
-        timeout: const Duration(seconds: 15),
-        maxAttempts: 2,
-      );
-    } catch (error) {
-      // A failed reply may follow a committed write. Keep the private object
-      // rather than risk deleting a file referenced by an acknowledged-late profile.
+      if (oldRow == null) {
+        await _client.from('student_profiles').insert(payload);
+      } else {
+        final changed = await _client
+            .from('student_profiles')
+            .update(payload)
+            .eq('user_id', user.uid)
+            .eq('revision', revision)
+            .select('user_id');
+        if (changed.isEmpty) {
+          throw const ProfileProblem(
+            'Profil berubah di perangkat lain. Muat ulang sebelum menyimpan.',
+          );
+        }
+      }
+      if (uploaded.containsKey('portfolio')) {
+        await _deleteObject(
+          'portfolios',
+          Map<String, dynamic>.from(oldRow?['portfolio'] as Map? ?? {}),
+        );
+      }
+      if (uploaded.containsKey('certificate')) {
+        await _deleteObject(
+          'certificates',
+          Map<String, dynamic>.from(oldRow?['certificate'] as Map? ?? {}),
+        );
+      }
+      return saved;
+    } on ProfileProblem {
+      await _cleanupUploaded(uploaded);
       rethrow;
+    } on PostgrestException catch (error) {
+      await _cleanupUploaded(uploaded);
+      throw _profilePostgrestProblem(error);
+    } on StorageException {
+      await _cleanupUploaded(uploaded);
+      throw const ProfileProblem(
+        'Lampiran belum berhasil disimpan. Coba lagi atau hapus lampiran.',
+      );
+    } on TimeoutException {
+      // The server may have committed the row but lost the response. Keep the
+      // new objects so a late-acknowledged profile cannot point to deleted data.
+      throw const ProfileProblem(
+        'Simpan belum mendapat konfirmasi. Periksa koneksi lalu coba lagi.',
+      );
+    } catch (_) {
+      // Network failures can happen after a successful server commit.
+      throw const ProfileProblem('Profil belum berhasil disimpan. Coba lagi.');
     }
   }
+
+  Future<void> _cleanupUploaded(
+    Map<String, Map<String, dynamic>> values,
+  ) async {
+    await _deleteObject('portfolios', values['portfolio']);
+    await _deleteObject('certificates', values['certificate']);
+  }
 }
+
+ProfileProblem _profilePostgrestProblem(PostgrestException error) =>
+    ProfileProblem(switch (error.code) {
+      '42501' => 'Akses profil belum diizinkan. Pastikan email terverifikasi dan peran akun sesuai.',
+      '23505' when error.message.toLowerCase().contains('nim') =>
+        'NIM sudah digunakan akun lain. Periksa kembali NIM-mu.',
+      '23505' => 'Data profil bertabrakan dengan data lain. Periksa kembali.',
+      '23514' || '22P02' => 'Data profil tidak valid. Periksa kembali isianmu.',
+      _ => 'Profil belum berhasil disimpan. Coba lagi.',
+    });
 
 String profileError(Object error) {
   if (error is ProfileProblem) return error.message;
   if (error is TimeoutException) {
     return 'Simpan belum mendapat konfirmasi. Periksa koneksi, lalu coba lagi.';
-  }
-  if (error is FirebaseException) {
-    return switch (error.code) {
-      'permission-denied' || 'failed-precondition' || 'not-found' => 'Profil belum dapat disimpan. Hubungi pengelola TemuTim atau coba lagi nanti.',
-      'unavailable' ||
-      'network-request-failed' => 'Periksa koneksi internetmu, lalu coba lagi.',
-      _ => 'Profil belum berhasil disimpan. Coba lagi.',
-    };
   }
   return 'Profil belum berhasil disimpan. Coba lagi.';
 }

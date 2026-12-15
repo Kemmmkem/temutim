@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:temutim/screens/account_session.dart';
+import 'package:temutim/widgets/temutim_design_system.dart';
 
 import 'account_ui_test.dart' show LocalAccounts, student;
 import 'verification_design_test.dart' show TestCodes;
 
 void main() {
-  testWidgets('Pratinjau kode enam digit untuk perbandingan Figma', (
+  testWidgets('Verifikasi memakai header autentikasi tanpa maskot mengambang', (
     tester,
   ) async {
     final font = FontLoader('Manrope')
@@ -34,10 +35,7 @@ void main() {
       ),
     );
     await tester.runAsync(() async {
-      for (final asset in [
-        'assets/temutim/brand-mark.png',
-        'assets/temutim/robot.png',
-      ]) {
+      for (final asset in ['assets/temutim/brand-mark.png']) {
         await precacheImage(
           AssetImage(asset),
           tester.element(find.byKey(const ValueKey('preview'))),
@@ -45,9 +43,27 @@ void main() {
       }
     });
     await tester.pumpAndSettle();
-    await expectLater(
-      find.byKey(const ValueKey('preview')),
-      matchesGoldenFile('previews/verification-code.png'),
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter is TemuTimWarmGradientArtwork,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'assets/temutim/robot.png',
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('verification-panel'))).dy,
+      190,
     );
   });
 }

@@ -2,9 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/candidate_preview.dart';
 import '../models/team_need.dart';
+import '../models/preview_invitations.dart';
+import '../services/team_repository.dart';
+import '../services/supabase_team_invitation_store.dart';
+import '../services/team_invitation_store.dart';
+import 'invitations_page.dart';
 import '../widgets/student_navigation.dart';
 
 class CandidateDetailPage extends StatefulWidget {
@@ -14,24 +20,37 @@ class CandidateDetailPage extends StatefulWidget {
     required this.need,
     this.previewPending = false,
     this.onPreviewSent,
+    this.invitationSession,
+    this.teams,
   });
   final CandidatePreview candidate;
   final TeamNeed need;
   final bool previewPending;
   final VoidCallback? onPreviewSent;
+  final InvitationPreviewSession? invitationSession;
+  final TeamWorkspace? teams;
   @override
   State<CandidateDetailPage> createState() => _CandidateDetailPageState();
 }
 
 class _CandidateDetailPageState extends State<CandidateDetailPage> {
-  late bool _pending = widget.previewPending;
+  late final _invitations =
+      widget.invitationSession ?? InvitationPreviewSession();
+  late bool _pending =
+      widget.previewPending || _invitations.hasSent(widget.candidate.id);
   bool _modalOpen = false;
+  bool _sending = false;
   final _scroll = ScrollController();
   CandidatePreview get candidate => widget.candidate;
+  bool get _usesRealInvitations =>
+      widget.need.id.isNotEmpty &&
+      candidate.isRealProfile &&
+      Supabase.instance.client.auth.currentUser != null;
   String get _fileName => 'Portofolio-${candidate.id.split('-').last}.pdf';
   @override
   void dispose() {
     _scroll.dispose();
+    if (widget.invitationSession == null) _invitations.dispose();
     super.dispose();
   }
 
@@ -198,8 +217,31 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
     }
   }
 
+  Future<void> _viewInvitations() async {
+    if (_modalOpen) return;
+    _modalOpen = true;
+    try {
+      final tab = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => InvitationsPage(
+            session: _invitations,
+            initialSent: true,
+            teams: widget.teams,
+            studentUid: widget.teams?.uid,
+          ),
+        ),
+      );
+      if (mounted && tab != null && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, tab);
+      }
+    } finally {
+      _modalOpen = false;
+    }
+  }
+
   Future<void> _invite(double s) async {
-    if (_pending || _modalOpen) return;
+    if (_pending || _modalOpen || _sending) return;
     _modalOpen = true;
     try {
       final confirm = await _sheet<bool>(
@@ -231,12 +273,14 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
             ),
             SizedBox(height: 12 * s),
             Text(
-              'Simulasi prototype · tidak mengirim pesan nyata.',
+              _usesRealInvitations
+                  ? 'Undangan akan masuk ke inbox akun mahasiswa tersebut.'
+                  : 'Simulasi prototype · tidak mengirim pesan nyata.',
               style: _text(12, 18, s, color: homeMuted),
             ),
             SizedBox(height: 20 * s),
             _action(
-              'Kirim undangan contoh',
+              _usesRealInvitations ? 'Kirim undangan' : 'Kirim undangan contoh',
               s,
               () => _closeSheet(ctx, true),
               key: const ValueKey('candidate-invite-confirm'),
@@ -250,8 +294,26 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
         ),
       );
       if (!mounted || confirm != true) return;
-      setState(() => _pending = true);
-      widget.onPreviewSent?.call();
+      if (_usesRealInvitations) {
+        setState(() => _sending = true);
+        try {
+          await SupabaseTeamInvitationStore(client: Supabase.instance.client)
+              .send(teamNeedId: widget.need.id, recipientUserId: candidate.id);
+          if (!mounted) return;
+          setState(() => _pending = true);
+        } on TeamInvitationProblem catch (error) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+          return;
+        } finally {
+          if (mounted) setState(() => _sending = false);
+        }
+      } else {
+        setState(() => _pending = true);
+        _invitations.send(candidate, widget.need);
+        widget.onPreviewSent?.call();
+      }
       await _sheet<void>(
         s,
         (ctx) => Column(
@@ -259,7 +321,9 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _sheetHeader(
-              'Simulasi undangan terkirim',
+              _usesRealInvitations
+                  ? 'Undangan terkirim'
+                  : 'Simulasi undangan terkirim',
               'Tutup hasil simulasi',
               s,
               () => _closeSheet(ctx),
@@ -276,7 +340,9 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
             ),
             SizedBox(height: 16 * s),
             Text(
-              'Status contoh untuk pratinjau ini.\nTidak ada undangan nyata yang dikirim.',
+              _usesRealInvitations
+                  ? 'Mahasiswa dapat menerima atau menolak undangan ini melalui Inbox.'
+                  : 'Status contoh untuk pratinjau ini.\nTidak ada undangan nyata yang dikirim.',
               style: _text(12, 18, s, color: homeMuted),
             ),
             SizedBox(height: 24 * s),
@@ -427,7 +493,9 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    'Kesesuaian skill · contoh',
+                                    candidate.isRealProfile
+                                        ? 'Kecocokan skill'
+                                        : 'Kesesuaian skill · contoh',
                                     style: _text(
                                       12,
                                       18,
@@ -454,7 +522,9 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
                       ),
                       SizedBox(height: 16 * s),
                       Text(
-                        'Profil & skor contoh · bukan hasil AI.',
+                        candidate.isRealProfile
+                            ? 'Profil mahasiswa · skor dari kecocokan skill.'
+                            : 'Profil & skor contoh · bukan hasil AI.',
                         style: _text(12, 18, s, color: homeMuted),
                       ),
                       SizedBox(height: 24 * s),
@@ -476,7 +546,12 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
                       _heading('Tentang kandidat', s),
                       SizedBox(height: 8 * s),
                       Text(
-                        'Berkontribusi melalui ${candidate.skills.map((skill) => skill.toLowerCase()).join(' dan ')}. Tertarik berkolaborasi lintas program studi dalam tim lomba.',
+                        candidate.isRealProfile
+                            ? (candidate.experience ==
+                                      'Belum ada pengalaman yang dicantumkan.'
+                                  ? 'Skill pada profil: ${candidate.skills.join(', ')}.'
+                                  : candidate.experience)
+                            : 'Berkontribusi melalui ${candidate.skills.map((skill) => skill.toLowerCase()).join(' dan ')}. Tertarik berkolaborasi lintas program studi dalam tim lomba.',
                         style: _text(14, 22, s),
                       ),
                       SizedBox(height: 24 * s),
@@ -537,69 +612,75 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
                       _heading('Pengalaman', s),
                       SizedBox(height: 8 * s),
                       Text(candidate.experience, style: _text(14, 22, s)),
-                      SizedBox(height: 8 * s),
-                      Text(
-                        'Kegiatan contoh · 2026',
-                        style: _text(12, 18, s, color: homeMuted),
-                      ),
-                      SizedBox(height: 24 * s),
-                      _heading('Portofolio', s),
-                      SizedBox(height: 12 * s),
-                      Material(
-                        color: homeSurface,
-                        borderRadius: BorderRadius.circular(20 * s),
-                        child: InkWell(
-                          key: const ValueKey('candidate-portfolio'),
-                          onTap: () => _portfolio(s),
+                      if (!candidate.isRealProfile) ...[
+                        SizedBox(height: 8 * s),
+                        Text(
+                          'Kegiatan contoh · 2026',
+                          style: _text(12, 18, s, color: homeMuted),
+                        ),
+                        SizedBox(height: 24 * s),
+                        _heading('Portofolio', s),
+                        SizedBox(height: 12 * s),
+                        Material(
+                          color: homeSurface,
                           borderRadius: BorderRadius.circular(20 * s),
-                          child: Container(
-                            constraints: BoxConstraints(minHeight: 82 * s),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 16 * s,
-                              vertical: 12 * s,
-                            ),
-                            child: Row(
-                              children: [
-                                _icon('candidate-file', 24 * s, color: homeRed),
-                                SizedBox(width: 12 * s),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _fileName,
-                                        style: _text(
-                                          13,
-                                          20,
-                                          s,
-                                          weight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      SizedBox(height: 4 * s),
-                                      Text(
-                                        'Buka preview · dokumen contoh',
-                                        style: _text(
-                                          12,
-                                          18,
-                                          s,
-                                          color: homeMuted,
-                                        ),
-                                      ),
-                                    ],
+                          child: InkWell(
+                            key: const ValueKey('candidate-portfolio'),
+                            onTap: () => _portfolio(s),
+                            borderRadius: BorderRadius.circular(20 * s),
+                            child: Container(
+                              constraints: BoxConstraints(minHeight: 82 * s),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 16 * s,
+                                vertical: 12 * s,
+                              ),
+                              child: Row(
+                                children: [
+                                  _icon(
+                                    'candidate-file',
+                                    24 * s,
+                                    color: homeRed,
                                   ),
-                                ),
-                                SizedBox(width: 12 * s),
-                                _icon(
-                                  'candidate-open',
-                                  16 * s,
-                                  color: homeMuted,
-                                ),
-                              ],
+                                  SizedBox(width: 12 * s),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _fileName,
+                                          style: _text(
+                                            13,
+                                            20,
+                                            s,
+                                            weight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        SizedBox(height: 4 * s),
+                                        Text(
+                                          'Buka preview · dokumen contoh',
+                                          style: _text(
+                                            12,
+                                            18,
+                                            s,
+                                            color: homeMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(width: 12 * s),
+                                  _icon(
+                                    'candidate-open',
+                                    16 * s,
+                                    color: homeMuted,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                       SizedBox(height: 20 * s),
                       Text(
                         _pending
@@ -623,9 +704,9 @@ class _CandidateDetailPageState extends State<CandidateDetailPage> {
                 child: SizedBox(
                   width: double.infinity,
                   child: _action(
-                    _pending ? 'Menunggu jawaban · simulasi' : 'Undang ke Tim',
+                    _pending ? 'Lihat undangan' : 'Undang ke Tim',
                     s,
-                    _pending ? null : () => _invite(s),
+                    _pending ? _viewInvitations : () => _invite(s),
                     key: const ValueKey('candidate-invite'),
                   ),
                 ),

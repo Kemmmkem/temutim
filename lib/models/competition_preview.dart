@@ -1,3 +1,5 @@
+import 'competition.dart';
+
 class CompetitionPreview {
   const CompetitionPreview(
     this.id,
@@ -6,9 +8,54 @@ class CompetitionPreview {
     this.name,
     this.deadline,
     this.members,
-    this.skills,
-  );
+    this.skills, {
+    this.description,
+    this.officialUrl,
+    this.posterUrl,
+    this.managed = false,
+  });
   final String id, category, type, name, deadline, members, skills;
+  final String? description, officialUrl, posterUrl;
+  final bool managed;
+
+  factory CompetitionPreview.fromCompetition(Competition value) =>
+      CompetitionPreview(
+        value.id,
+        value.category,
+        value.category,
+        value.title,
+        _date(value.registrationDeadline),
+        '${value.level} · Informasi resmi',
+        value.organizer,
+        description: value.description,
+        officialUrl: value.registrationUrl,
+        posterUrl: value.posterUrl,
+        managed: true,
+      );
+
+  String get levelLabel {
+    final parts = members.split(' · ');
+    if (managed) return parts.first;
+    return parts.length > 1 ? parts.last : 'Nasional';
+  }
+}
+
+String _date(DateTime value) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  return '${value.day} ${months[value.month - 1]} ${value.year}';
 }
 
 // Existing design prototype records, not published competition listings.

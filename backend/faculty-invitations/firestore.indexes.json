@@ -1,0 +1,7 @@
+{
+  "indexes": [
+    { "collectionGroup": "lecturerInvitations", "queryScope": "COLLECTION", "fields": [{"fieldPath":"lecturerUid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}] },
+    { "collectionGroup": "lecturerInvitations", "queryScope": "COLLECTION", "fields": [{"fieldPath":"studentUid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}] }
+  ],
+  "fieldOverrides": []
+}

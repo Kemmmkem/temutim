@@ -27,6 +27,13 @@ class LocalAccounts implements AccountService {
   Completer<AccountUser>? pending;
   String? password;
   @override
+  Future<RegistrationResult> registerLecturer({
+    required String name,
+    required String nip,
+    required String email,
+    required String password,
+  }) async => throw UnimplementedError('Inject a lecturer-registration fake.');
+  @override
   Future<AccountUser> signIn({
     required String email,
     required String password,
@@ -119,6 +126,22 @@ void main() {
       ..addFont(rootBundle.load('assets/temutim/manrope.ttf'));
     await font.load();
   });
+  testWidgets('startup shows setup guidance when Supabase config is missing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AccountStartupPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sesi akun belum dapat dibuka.'), findsOneWidget);
+    expect(find.textContaining('SUPABASE_URL'), findsOneWidget);
+    expect(find.text('Coba lagi'), findsOneWidget);
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Sesi akun belum dapat dibuka.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'Sesi tersimpan dibuka saat mulai dan keluar kembali ke pembuka',
     (tester) async {
@@ -226,8 +249,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.verificationCalls, 1);
       expect(find.text('Kirim ulang dalam 60 detik'), findsOneWidget);
-      await tester.ensureVisible(find.text('Sudah verifikasi'));
-      await tester.tap(find.text('Sudah verifikasi'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('verification-submit')),
+      );
+      await tester.tap(find.byKey(const ValueKey('verification-submit')));
       await tester.pumpAndSettle();
       expect(service.reloads, 1);
       expect(find.text('Akunmu sudah terverifikasi'), findsOneWidget);

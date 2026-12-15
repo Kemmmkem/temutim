@@ -1,0 +1,11 @@
+{
+  "firestore": {
+    "rules": "firestore.merged.rules",
+    "indexes": "firestore.merged.indexes.json"
+  },
+  "functions": { "source": "functions" },
+  "emulators": {
+    "firestore": { "port": 8080 }
+  }
+}
+

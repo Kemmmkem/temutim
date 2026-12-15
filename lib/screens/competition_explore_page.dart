@@ -1,19 +1,34 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/competition_preview.dart';
+import '../models/competition.dart';
 import '../models/competition_detail_data.dart';
 import '../widgets/student_navigation.dart';
 import 'competition_detail_page.dart';
 import 'my_teams_page.dart';
 import '../services/team_repository.dart';
+import '../widgets/competition_poster_image.dart';
+import '../services/competition_repository.dart';
+import '../services/team_invitation_store.dart';
+import '../widgets/authenticated_brand_header.dart';
+import '../widgets/temutim_design_system.dart';
 
 class CompetitionExplorePage extends StatefulWidget {
-  const CompetitionExplorePage({super.key, this.teams, this.ownerName = ''});
+  const CompetitionExplorePage({
+    super.key,
+    this.teams,
+    this.ownerName = '',
+    this.repository,
+    this.teamStore,
+  });
   final String ownerName;
   final TeamWorkspace? teams;
+  final CompetitionRepository? repository;
+  final TeamInvitationStore? teamStore;
   @override
   State<CompetitionExplorePage> createState() => _CompetitionExplorePageState();
 }
@@ -22,17 +37,51 @@ class _CompetitionExplorePageState extends State<CompetitionExplorePage> {
   final _search = TextEditingController(), _scroll = ScrollController();
   String _category = 'Semua';
   bool _openingDetail = false, _openingTeams = false;
+  List<CompetitionPreview> _published = const [];
+  StreamSubscription<List<Competition>>? _subscription;
+  bool _loading = false;
+  String? _error;
   String get _query =>
       _search.text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-  List<CompetitionPreview> get _results => competitionPreviews
-      .where(
-        (item) =>
-            (_category == 'Semua' || item.type == _category) &&
-            item.name.toLowerCase().contains(_query),
-      )
-      .toList();
+  List<CompetitionPreview> get _results =>
+      (widget.repository == null ? competitionPreviews : _published)
+          .where(
+            (item) =>
+                (_category == 'Semua' || item.type == _category) &&
+                item.name.toLowerCase().contains(_query),
+          )
+          .toList();
+  @override
+  void initState() {
+    super.initState();
+    final repository = widget.repository;
+    if (repository != null) {
+      _loading = true;
+      _subscription = repository.watchPublished().listen(
+        (values) {
+          if (!mounted) return;
+          setState(() {
+            _published = values
+                .map(CompetitionPreview.fromCompetition)
+                .toList();
+            _loading = false;
+            _error = null;
+          });
+        },
+        onError: (_) {
+          if (!mounted) return;
+          setState(() {
+            _loading = false;
+            _error = 'Informasi lomba belum dapat dimuat.';
+          });
+        },
+      );
+    }
+  }
+
   @override
   void dispose() {
+    _subscription?.cancel();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -88,8 +137,11 @@ class _CompetitionExplorePageState extends State<CompetitionExplorePage> {
       final destination = await Navigator.push<String>(
         context,
         MaterialPageRoute<String>(
-          builder: (_) =>
-              MyTeamsPage(teams: widget.teams, ownerName: widget.ownerName),
+          builder: (_) => MyTeamsPage(
+            teams: widget.teams,
+            ownerName: widget.ownerName,
+            teamStore: widget.teamStore,
+          ),
         ),
       );
       if (mounted &&
@@ -144,13 +196,20 @@ class _CompetitionExplorePageState extends State<CompetitionExplorePage> {
         builder: (context, constraints) {
           final s = constraints.maxWidth / 390, results = _results;
           final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-          final top = math.max(44 * s, MediaQuery.viewPaddingOf(context).top);
+          final top = MediaQuery.viewPaddingOf(context).top + 32;
           final bottom = keyboard
               ? 0.0
               : math.max(34 * s, MediaQuery.viewPaddingOf(context).bottom);
           return Column(
             children: [
               SizedBox(height: top),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: AuthenticatedBrandHeader(
+                  role: AuthenticatedHeaderRole.student,
+                ),
+              ),
+              const SizedBox(height: authenticatedHeaderContentGap),
               SizedBox(
                 height: 64 * s,
                 child: Padding(
@@ -365,6 +424,11 @@ class _CompetitionExplorePageState extends State<CompetitionExplorePage> {
                         style: _text(12, 18, s, color: homeMuted),
                       ),
                       SizedBox(height: 20 * s),
+                      if (_loading) const LinearProgressIndicator(minHeight: 2),
+                      if (_error != null) ...[
+                        Text(_error!, style: _text(12, 18, s, color: homeRed)),
+                        SizedBox(height: 12 * s),
+                      ],
                       if (results.isEmpty)
                         Container(
                           padding: EdgeInsets.all(20 * s),
@@ -419,57 +483,63 @@ class _CompetitionExplorePageState extends State<CompetitionExplorePage> {
   Widget _banner(double s) => Container(
     key: const ValueKey('explore-banner'),
     constraints: BoxConstraints(minHeight: 108 * s),
-    padding: EdgeInsets.all(16 * s),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(24 * s),
-      gradient: const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF781D32), homeRed, Color(0xFFED8294)],
-        stops: [0, .65, 1],
-      ),
+      gradient: temutimWarmRedGradient,
     ),
-    child: Row(
+    clipBehavior: Clip.antiAlias,
+    child: Stack(
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(painter: TemuTimWarmGradientArtwork()),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.all(16 * s),
+          child: Row(
             children: [
-              Text(
-                'Mulai dari lombanya.',
-                style: _text(
-                  18,
-                  24,
-                  s,
-                  color: Colors.white,
-                  weight: FontWeight.w600,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Mulai dari lombanya.',
+                      style: _text(
+                        18,
+                        24,
+                        s,
+                        color: Colors.white,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(height: 8 * s),
+                    Text(
+                      'Pilih tantangan, lalu cari\nanggota untuk melengkapi tim.',
+                      style: _text(12, 18, s, color: Colors.white),
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(height: 8 * s),
-              Text(
-                'Pilih tantangan, lalu cari\nanggota untuk melengkapi tim.',
-                style: _text(12, 18, s, color: Colors.white),
+              SizedBox(width: 12 * s),
+              Image.asset(
+                'assets/temutim/robot-search.png',
+                width: 82 * s,
+                height: 82 * s,
+                fit: BoxFit.contain,
+                semanticLabel: 'Maskot TemuTim sedang mencari lomba',
               ),
             ],
           ),
-        ),
-        SizedBox(width: 12 * s),
-        Image.asset(
-          'assets/temutim/robot.png',
-          width: 76 * s,
-          height: 76 * s,
-          fit: BoxFit.contain,
-          excludeFromSemantics: true,
         ),
       ],
     ),
   );
   Widget _card(CompetitionPreview item, double s) => Material(
     color: Colors.white,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(24 * s),
-      side: const BorderSide(color: homeBorder),
-    ),
+    elevation: 1,
+    shadowColor: homeCardShadowColor,
+    shape: homeCardShape(large: true),
     child: InkWell(
       key: ValueKey('explore-card-${item.id}'),
       onTap: () => _detail(item),
@@ -480,6 +550,10 @@ class _CompetitionExplorePageState extends State<CompetitionExplorePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (item.posterUrl != null) ...[
+              CompetitionPosterImage(path: item.posterUrl, height: 170 * s),
+              SizedBox(height: 12 * s),
+            ],
             ConstrainedBox(
               constraints: BoxConstraints(minHeight: 24 * s),
               child: Row(

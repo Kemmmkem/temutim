@@ -21,10 +21,18 @@ class CreateTeamPage extends StatefulWidget {
 class _CreateTeamPageState extends State<CreateTeamPage> {
   final _name = TextEditingController(), _skillSearch = TextEditingController();
   final _scroll = ScrollController();
-  late final options = teamOptions[widget.competition.id]!;
+  late final options = teamOptionsFor(
+    competitionId: widget.competition.id,
+    category: widget.competition.category,
+  );
   late String _role = options.roles.first;
   late int _additional = options.min - 1;
   late Set<String> _skills = options.skills.skip(1).toSet();
+  late List<Set<String>> _memberSkills = List.generate(
+    options.min - 1,
+    (index) => index == 0 ? options.skills.skip(1).toSet() : <String>{},
+  );
+  int _selectedMember = 0;
   int _revision = 0;
   bool _saving = false,
       _loading = false,
@@ -46,25 +54,31 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
   }
 
   void _toggleSkill(String skill) {
-    if (!_skills.contains(skill) && _skills.length >= maxTeamSkills) {
-      setState(
-        () => _skillError =
-            'Pilih maksimal 10 skill. Hapus salah satu untuk mengganti.',
-      );
-      return;
-    }
     _change('skills', () {
       _skillError = null;
-      if (!_skills.add(skill)) _skills.remove(skill);
+      final selected = _memberSkills[_selectedMember];
+      if (!selected.contains(skill) && selected.length >= maxTeamSkills) {
+        _skillError = 'Pilih maksimal 10 skill untuk anggota ini.';
+        return;
+      }
+      if (!selected.add(skill)) selected.remove(skill);
+      _skills = _memberSkills.expand((items) => items).toSet();
     });
   }
 
   TeamNeed get _need => TeamNeed(
     competitionId: widget.competition.id,
+    competitionCategory: widget.competition.category,
     name: _name.text,
     role: _role,
     additionalMembers: _additional,
     skills: teamSkillCatalog.where(_skills.contains).toList(),
+    memberSkills: {
+      for (var i = 0; i < _memberSkills.length; i++)
+        'Anggota ${i + 1}': teamSkillCatalog
+            .where(_memberSkills[i].contains)
+            .toList(),
+    },
     revision: _revision,
   );
   @override
@@ -93,8 +107,18 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
       if (saved != null) {
         if (!_edited.contains('name')) _name.text = saved.name;
         if (!_edited.contains('role')) _role = saved.role;
-        if (!_edited.contains('members')) _additional = saved.additionalMembers;
-        if (!_edited.contains('skills')) _skills = saved.skills.toSet();
+        if (!_edited.contains('members')) {
+          _additional = saved.additionalMembers;
+          _memberSkills = List.generate(
+            _additional,
+            (i) => (saved.memberSkills['Anggota ${i + 1}'] ?? saved.skills)
+                .toSet(),
+          );
+          _selectedMember = 0;
+        }
+        if (!_edited.contains('skills')) {
+          _skills = _memberSkills.expand((member) => member).toSet();
+        }
         _revision = saved.revision;
       }
     });
@@ -179,7 +203,12 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
       final destination = await Navigator.push<RecommendationDestination>(
         context,
         MaterialPageRoute(
-          builder: (_) => CandidateRecommendationsPage(need: saved),
+          builder: (_) => CandidateRecommendationsPage(
+            need: saved,
+            invitationSession: widget.teams?.invitationPreview,
+            teams: widget.teams,
+            liveCandidates: widget.teams?.repository is SupabaseTeamRepository,
+          ),
         ),
       );
       if (mounted && destination?.tab != null) {
@@ -192,7 +221,37 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
   }
 
   Future<void> _save() async {
-    if (_saving || _loading || !_need.isValid) return;
+    if (_saving || _loading) return;
+    final missingMember = _memberSkills.indexWhere((skills) => skills.isEmpty);
+    if (missingMember >= 0) {
+      setState(() {
+        _selectedMember = missingMember;
+        _skillError =
+            'Pilih minimal 1 skill untuk Anggota ${missingMember + 1}.';
+        _error = null;
+      });
+      return;
+    }
+    if (!_need.isValid) {
+      final incomplete = _memberSkills.indexWhere(
+        (member) =>
+            member.isEmpty ||
+            member.length > maxTeamSkills ||
+            member.any((skill) => !teamSkillCatalog.contains(skill)),
+      );
+      setState(() {
+        if (incomplete >= 0) {
+          _selectedMember = incomplete;
+          _skillError =
+              'Pilih minimal 1 skill yang valid untuk Anggota ${incomplete + 1}.';
+          _error = null;
+        } else {
+          _error =
+              'Periksa nama tim, peran, dan jumlah anggota yang dibutuhkan.';
+        }
+      });
+      return;
+    }
     FocusScope.of(context).unfocus();
     final teams = widget.teams;
     if (teams == null) {
@@ -299,11 +358,11 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
       if (mounted && viewTeam == 'recommendations') await _preview(saved);
     } on TeamProblem catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(
           () => _error =
-              'Kebutuhan tim belum tersimpan. Coba lagi. Isianmu tetap ada.',
+              'Gagal menyimpan kebutuhan tim (${error.runtimeType}). Periksa konfigurasi database. Isianmu tetap ada.',
         );
       }
     } finally {
@@ -382,7 +441,12 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                       children: [
                         Text(
                           'Bangun timmu.',
-                          style: _text(28, 36, s, weight: FontWeight.w600),
+                          style: _text(
+                            28,
+                            36,
+                            s,
+                            weight: FontWeight.w700,
+                          ).copyWith(fontFamily: 'Inter'),
                         ),
                         SizedBox(height: 8 * s),
                         Text(
@@ -542,10 +606,17 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                                 tooltip: 'Kurangi anggota',
                                 onPressed:
                                     !_saving && _additional > options.min - 1
-                                    ? () => _change(
-                                        'members',
-                                        () => _additional--,
-                                      )
+                                    ? () => _change('members', () {
+                                        _additional--;
+                                        _memberSkills.removeLast();
+                                        _selectedMember = _selectedMember.clamp(
+                                          0,
+                                          _additional - 1,
+                                        );
+                                        _skills = _memberSkills
+                                            .expand((member) => member)
+                                            .toSet();
+                                      })
                                     : null,
                                 icon: Image.asset(
                                   'assets/temutim/team-minus.png',
@@ -574,10 +645,10 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                                 tooltip: 'Tambah anggota',
                                 onPressed:
                                     !_saving && _additional < options.max - 1
-                                    ? () => _change(
-                                        'members',
-                                        () => _additional++,
-                                      )
+                                    ? () => _change('members', () {
+                                        _additional++;
+                                        _memberSkills.add(<String>{});
+                                      })
                                     : null,
                                 icon: Image.asset(
                                   'assets/temutim/team-plus.png',
@@ -605,8 +676,55 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                         ),
                         SizedBox(height: 8 * s),
                         Text(
-                          'Pilih 1–10 skill yang melengkapi kontribusimu.',
+                          'Pilih anggota, lalu tentukan skill yang dibutuhkan khusus untuk orang tersebut.',
                           style: _text(12, 18, s, color: homeMuted),
+                        ),
+                        SizedBox(height: 8 * s),
+                        Wrap(
+                          spacing: 8 * s,
+                          runSpacing: 8 * s,
+                          children: [
+                            for (var i = 0; i < _additional; i++)
+                              ChoiceChip(
+                                key: ValueKey('team-member-tab-$i'),
+                                label: Text('Anggota ${i + 1}'),
+                                selected: _selectedMember == i,
+                                onSelected: _saving
+                                    ? null
+                                    : (_) => setState(() {
+                                        _selectedMember = i;
+                                        _skillError = null;
+                                      }),
+                                selectedColor: homePink,
+                                labelStyle: _text(
+                                  12,
+                                  18,
+                                  s,
+                                  color: _selectedMember == i
+                                      ? homeRed
+                                      : homeMuted,
+                                  weight: FontWeight.w600,
+                                ),
+                                side: BorderSide(
+                                  color: _selectedMember == i
+                                      ? homeRed
+                                      : homeBorder,
+                                ),
+                              ),
+                          ],
+                        ),
+                        SizedBox(height: 8 * s),
+                        Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.all(12 * s),
+                          decoration: BoxDecoration(
+                            color: homePink,
+                            borderRadius: BorderRadius.circular(14 * s),
+                          ),
+                          child: Text(
+                            'Skill berikut hanya untuk Anggota ${_selectedMember + 1}. Pilih tab anggota lain untuk mengatur skill mereka.',
+                            style: _text(12, 18, s, color: homeInk),
+                          ),
                         ),
                         SizedBox(height: 8 * s),
                         TextField(
@@ -665,7 +783,7 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                         ),
                         SizedBox(height: 8 * s),
                         Text(
-                          '${_skills.length}/$maxTeamSkills skill dipilih',
+                          '${_memberSkills[_selectedMember].length}/$maxTeamSkills skill Anggota ${_selectedMember + 1}',
                           style: _text(12, 18, s, color: homeMuted),
                         ),
                         if (_skillError != null) ...[
@@ -687,16 +805,22 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                           children: [
                             for (final skill in _visibleSkills)
                               Semantics(
-                                selected: _skills.contains(skill),
+                                selected: _memberSkills[_selectedMember]
+                                    .contains(skill),
                                 button: true,
                                 child: Material(
-                                  color: _skills.contains(skill)
+                                  color:
+                                      _memberSkills[_selectedMember].contains(
+                                        skill,
+                                      )
                                       ? homePink
                                       : homeSurface,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(18 * s),
                                     side: BorderSide(
-                                      color: _skills.contains(skill)
+                                      color:
+                                          _memberSkills[_selectedMember]
+                                              .contains(skill)
                                           ? homeRed
                                           : homeBorder,
                                     ),
@@ -722,7 +846,9 @@ class _CreateTeamPageState extends State<CreateTeamPage> {
                                           12,
                                           18,
                                           s,
-                                          color: _skills.contains(skill)
+                                          color:
+                                              _memberSkills[_selectedMember]
+                                                  .contains(skill)
                                               ? homeRed
                                               : homeMuted,
                                           weight: FontWeight.w500,

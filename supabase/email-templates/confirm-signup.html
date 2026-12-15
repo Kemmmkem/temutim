@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Verifikasi email TemuTim</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f6f1f2;font-family:Arial,Helvetica,sans-serif;color:#15171c;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f6f1f2;">
+      <tr>
+        <td align="center" style="padding:24px 12px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:430px;background:#ffffff;border-radius:30px;overflow:hidden;box-shadow:0 16px 40px rgba(98,14,36,.12);">
+            <tr>
+              <td align="center" style="padding:28px 28px 8px;background:#9b0029;background-image:linear-gradient(160deg,#920027 0%,#c91f42 50%,#f17a72 100%);">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td valign="middle">
+                      <img src="https://temutim-upi.netlify.app/assets/assets/temutim/brand-mark.png" width="25" height="25" alt="" style="display:block;border:0;" />
+                    </td>
+                    <td valign="middle" style="padding-left:9px;color:#ffffff;font-size:18px;font-weight:700;line-height:25px;">TemuTim</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:6px 24px 44px;background:#c91f42;background-image:linear-gradient(160deg,#920027 0%,#c91f42 50%,#f17a72 100%);">
+                <div style="font-size:11px;line-height:18px;font-weight:700;letter-spacing:1.5px;color:#ffe8eb;text-transform:uppercase;margin-top:12px;">Satu langkah lagi</div>
+                <div style="font-size:30px;line-height:38px;font-weight:700;letter-spacing:-.7px;color:#ffffff;margin-top:8px;">Verifikasi emailmu</div>
+                <img src="https://temutim-upi.netlify.app/assets/assets/temutim/robot-celebration.png" width="210" alt="Maskot TemuTim menyambut verifikasi email" style="display:block;width:210px;max-width:76%;height:auto;border:0;margin:18px auto 0;" />
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0 24px 30px;background:#ffffff;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:-26px;background:#ffffff;border-radius:26px;position:relative;">
+                  <tr>
+                    <td align="center" style="padding:32px 18px 8px;">
+                      <div style="font-size:12px;line-height:18px;font-weight:700;letter-spacing:1.3px;color:#cf263f;text-transform:uppercase;">Konfirmasi akun</div>
+                      <div style="font-size:23px;line-height:31px;font-weight:700;color:#17191f;margin-top:8px;">Biar timmu bisa segera terbentuk</div>
+                      <div style="font-size:14px;line-height:22px;color:#676b75;margin-top:12px;">Tekan tombol di bawah untuk memastikan email ini milikmu dan mengaktifkan akun TemuTim.</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:20px 18px 12px;">
+                      <a href="{{ .ConfirmationURL }}" style="display:inline-block;min-width:210px;padding:15px 24px;border-radius:999px;background:#cf263f;color:#ffffff;text-decoration:none;font-size:15px;line-height:20px;font-weight:700;box-shadow:0 8px 18px rgba(207,38,63,.22);">Verifikasi email</a>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:8px 18px 0;">
+                      <div style="font-size:12px;line-height:19px;color:#8a8d95;">Jika tombol tidak dapat dibuka, salin tautan berikut ke browser:</div>
+                      <div style="font-size:11px;line-height:17px;word-break:break-all;margin-top:6px;"><a href="{{ .ConfirmationURL }}" style="color:#cf263f;text-decoration:underline;">{{ .ConfirmationURL }}</a></div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:20px 28px 24px;border-top:1px solid #f0e4e7;background:#fffafa;color:#8a8d95;font-size:11px;line-height:17px;">
+                Abaikan email ini jika kamu tidak mendaftar ke TemuTim.<br />TemuTim · Universitas Pendidikan Indonesia
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

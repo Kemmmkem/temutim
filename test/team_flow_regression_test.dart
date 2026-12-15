@@ -19,7 +19,7 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('home-detail-Business')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bentuk Tim'));
+    await tester.tap(find.text('Cari tim'));
     await tester.pumpAndSettle();
     expect(find.text('Bangun timmu.'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Nama tim kamu'), findsOneWidget);

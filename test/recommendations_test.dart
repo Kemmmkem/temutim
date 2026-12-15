@@ -10,7 +10,7 @@ import 'package:temutim/screens/create_team_page.dart';
 import 'package:temutim/screens/my_teams_page.dart';
 import 'package:temutim/services/team_repository.dart';
 
-import 'team_need_test.dart' show MemoryTeams, form;
+import 'team_need_test.dart' show MemoryTeams, fillRequiredMemberSkills, form;
 
 TeamNeed need(String id, List<String> skills) => TeamNeed(
   competitionId: id,
@@ -54,11 +54,109 @@ Finder candidates() => find.byWidgetPredicate(
       (w.key as ValueKey<String>).value != 'candidate-empty',
 );
 void main() {
+  test('recommendations hide zero scores and show scores from one upward', () {
+    final need = TeamNeed(
+      competitionId: 'Business',
+      name: 'Tim Cocok',
+      role: 'Riset & analisis',
+      additionalMembers: 2,
+      skills: const ['Analisis bisnis', 'Pitching'],
+    );
+    const zero = CandidatePreview(
+      id: 'zero',
+      name: 'Tanpa Kecocokan',
+      initials: 'TK',
+      programme: 'UPI',
+      score: 0,
+      skills: ['Backend'],
+      skillWidths: [80],
+      reason: '',
+      experience: '',
+      portfolio: '',
+      hasCompetitionExperience: false,
+    );
+    const positive = CandidatePreview(
+      id: 'positive',
+      name: 'Ada Kecocokan',
+      initials: 'AK',
+      programme: 'UPI',
+      score: 0,
+      skills: ['Pitching'],
+      skillWidths: [80],
+      reason: '',
+      experience: '',
+      portfolio: '',
+      hasCompetitionExperience: false,
+    );
+
+    expect(zero.isVisibleRecommendation(need), false);
+    expect(zero.matchScore(need), 0);
+    expect(positive.isVisibleRecommendation(need), true);
+    expect(positive.matchScore(need) >= 1, true);
+  });
+
   setUpAll(() async {
     await (FontLoader(
       'Manrope',
     )..addFont(rootBundle.load('assets/temutim/manrope.ttf'))).load();
   });
+  testWidgets(
+    'Recommendations score and explain candidates for the selected member slot',
+    (tester) async {
+      final team = TeamNeed(
+        competitionId: 'Business',
+        name: 'Tim per posisi',
+        role: teamOptions['Business']!.roles.first,
+        additionalMembers: 2,
+        skills: const ['Analisis bisnis', 'Riset', 'Pitching'],
+        memberSkills: const {
+          'Anggota 1': ['Analisis bisnis'],
+          'Anggota 2': ['Riset', 'Pitching'],
+        },
+        revision: 1,
+      );
+      await openRecommendations(tester, team);
+
+      expect(
+        find.byKey(const ValueKey('recommendation-member-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('recommendation-member-2')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Kebutuhan Anggota 1'), findsOneWidget);
+      expect(find.text('Analisis bisnis'), findsWidgets);
+      expect(find.text('Kebutuhan anggota yang didukung'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('candidate-Business-Ardi')),
+          matching: find.text('100/100'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('recommendation-member-2')));
+      await tester.pump();
+
+      expect(find.textContaining('Kebutuhan Anggota 2'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('candidate-Business-Salsa')),
+          matching: find.text('100/100'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('candidate-Business-Ardi')),
+          matching: find.text('50/100'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets(
     'Filters use saved needs and fixture experience, and empty can reset',
     (tester) async {
@@ -67,9 +165,9 @@ void main() {
         need('Business', ['Analisis bisnis', 'Pitching']),
       );
       expect(candidates(), findsNWidgets(3));
-      expect(find.text('94/100'), findsOneWidget);
+      expect(find.text('100/100'), findsOneWidget);
       expect(
-        find.text('Kebutuhan tim:\nAnalisis bisnis · Pitching'),
+        find.text('Kebutuhan Anggota 1\nAnalisis bisnis · Pitching'),
         findsOneWidget,
       );
       await tester.tap(
@@ -79,16 +177,13 @@ void main() {
       expect(candidates(), findsNWidgets(2));
       expect(find.text('Bima Ramadhan'), findsNothing);
       await tester.tap(
-        find.byKey(const ValueKey('candidate-filter-Pengalaman lomba')),
+        find.byKey(const ValueKey('candidate-filter-Pengalaman tercatat')),
       );
       await tester.pump();
       expect(candidates(), findsOneWidget);
       expect(find.text('Ardi Pratama'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
-      await openRecommendations(
-        tester,
-        need('Business', ['Metodologi penelitian']),
-      );
+      await openRecommendations(tester, need('Business', ['Backend']));
       await tester.tap(
         find.byKey(const ValueKey('candidate-filter-Skill relevan')),
       );
@@ -99,6 +194,21 @@ void main() {
       expect(candidates(), findsNWidgets(3));
     },
   );
+  testWidgets('Empty live matching does not require lecturer readiness', (
+    tester,
+  ) async {
+    await openRecommendations(tester, need('Business', ['Backend']));
+    await tester.tap(
+      find.byKey(const ValueKey('candidate-filter-Skill relevan')),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('kesiapan dicari'), findsNothing);
+    expect(
+      find.textContaining('mahasiswa lain menyimpan profil'),
+      findsOneWidget,
+    );
+  });
   testWidgets(
     'Full candidate detail returns without resetting filter or scroll and repeated taps open one page',
     (tester) async {
@@ -144,6 +254,7 @@ void main() {
       final teams = TeamWorkspace(uid: 'alice', repository: repo);
       addTearDown(teams.dispose);
       await form(tester, teams);
+      await fillRequiredMemberSkills(tester, members: 2);
       await tester.enterText(
         find.byKey(const ValueKey('team-name')),
         'Tim Pratinjau',

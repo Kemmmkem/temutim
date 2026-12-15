@@ -44,13 +44,11 @@ void main() {
         closeTo(436, 0.1),
       );
       expect(
-        tester.getSize(find.byKey(const ValueKey('onboarding-need-card'))),
-        const Size(258, 156),
+        tester.getSize(find.byKey(const ValueKey('onboarding-search-mascot'))),
+        const Size(260, 286),
       );
-      expect(
-        tester.widget<Text>(find.text('Business Case')).textAlign,
-        TextAlign.center,
-      );
+      expect(find.text('Nadia · Riset'), findsNothing);
+      expect(find.text('Temukan anggota\nyang tepat.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -72,7 +70,9 @@ void main() {
         await tester.tap(find.text(role));
         await tester.pumpAndSettle();
         expect(
-          find.text(role == 'Dosen' ? 'Masuk sebagai dosen' : 'Daftar TemuTim'),
+          find.text(
+            role == 'Dosen' ? 'Daftar sebagai dosen' : 'Daftar TemuTim',
+          ),
           findsOneWidget,
         );
         await tester.ensureVisible(find.byTooltip('Kembali'));

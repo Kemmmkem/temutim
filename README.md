@@ -1,41 +1,101 @@
 # TemuTim
 
-Aplikasi Flutter untuk kolaborasi mahasiswa dan dosen. Target yang saat ini dijalankan dan diperiksa adalah Android.
+TemuTim adalah aplikasi kolaborasi mahasiswa, dosen, dan pengelola kampus untuk membantu pengguna membuat profil, mencatat kebutuhan kolaborasi, menemukan kandidat, mengelola undangan tim, dan menerbitkan informasi lomba.
 
-## Menjalankan proyek
+Repository dibuat sebelum aplikasi selesai agar perubahan dapat dilacak dengan Git. Keberadaan suatu layar atau class tidak otomatis berarti alurnya telah berfungsi secara penuh.
 
-Versi pengembangan yang terakhir dipakai: Flutter 3.47.7 stable / Dart 3.13.5. Kebutuhan SDK Dart tercantum di `pubspec.yaml`; dependensi dikunci oleh `pubspec.lock`.
+## Status saat ini
 
-```sh
+| Area | Status |
+|---|---|
+| Supabase Auth foundation | Aktif pada alur utama; membutuhkan URL dan publishable key lokal |
+| Membuat dan mengedit profil | Selesai |
+| Input kebutuhan kolaborasi | Selesai |
+| AI/matchmaking | UI saja |
+| Alasan rekomendasi | UI saja |
+| Mengirim invitation | Sebagian |
+| Accept/reject invitation | Sebagian |
+| Update status invitation | Sebagian |
+| Cari Lagi | Belum tersedia |
+| Mode Admin dan dashboard | Selesai secara lokal; menunggu deployment backend |
+| Pengelolaan informasi lomba | Selesai secara lokal; menunggu deployment backend |
+| Laporan kolaborasi Admin | Selesai secara lokal; menunggu rules gabungan |
+| Backend aplikasi Flutter | Supabase Auth, Postgres, Realtime, dan Storage; tidak memakai Firebase SDK |
+| Data Firebase jarak jauh | Tetap utuh dan tidak disentuh oleh migrasi lokal |
+| APK Android lokal | Debug dan release build tersedia; release masih memakai debug signing |
+
+Penjelasan batas tiap status tersedia di [docs/FEATURE_STATUS.md](docs/FEATURE_STATUS.md).
+
+## Teknologi
+
+- Flutter dan Dart untuk aplikasi Android.
+- Android Studio, Android SDK, Gradle, dan Java 17 untuk pengembangan Android.
+- Alur utama memakai Supabase Auth, Postgres, Realtime, dan Supabase Storage.
+- Aplikasi Flutter tidak lagi memakai Firebase SDK. Artefak backend Firebase lama dipertahankan sebagai arsip; data Firebase jarak jauh tidak disentuh.
+- Python disebut untuk kebutuhan tertentu, tetapi belum ada script Python aplikasi yang tersedia di source aktual.
+
+## Struktur repository
+
+```text
+android/       proyek Android dan konfigurasi Gradle
+assets/        gambar dan font yang digunakan aplikasi
+backend/       rules, indexes, Functions, dan artefak backend Firebase
+docs/          status fitur, setup, Firebase, arsitektur, dan verifikasi
+lib/           source Flutter/Dart
+  models/      bentuk data aplikasi
+  screens/     halaman dan alur antarmuka
+  services/    akses akun, data, storage, dan preferensi
+  widgets/     komponen UI yang digunakan ulang
+test/          test Flutter/Dart yang tersedia
+```
+
+Detailnya tersedia di [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Menjalankan aplikasi
+
+Pastikan Flutter, Android Studio, Android SDK, Java 17, perangkat atau emulator, Docker Desktop, dan Supabase CLI tersedia. Jalankan `supabase start` dari folder proyek terlebih dahulu.
+
+```powershell
+flutter doctor
 flutter pub get
-flutter analyze --no-pub
-flutter test --no-pub
+flutter run --dart-define=SUPABASE_URL=http://10.0.2.2:54321 --dart-define=SUPABASE_PUBLISHABLE_KEY=YOUR_LOCAL_PUBLISHABLE_KEY
 ```
 
-Untuk menjalankan Android, siapkan Android SDK, perangkat atau emulator, dan Java yang kompatibel dengan Gradle proyek:
+`10.0.2.2` dipakai oleh Android Emulator untuk mengakses Supabase yang berjalan di Windows. Untuk target Windows/Chrome, gunakan `http://127.0.0.1:54321`. Ambil hanya publishable key dari `supabase status`; jangan gunakan atau masukkan secret/service-role key ke aplikasi.
 
-```sh
-flutter devices
-flutter run
+Konfigurasi Supabase ada di [docs/SUPABASE.md](docs/SUPABASE.md) dan [docs/SETUP.md](docs/SETUP.md). Jangan masukkan service-role key ke aplikasi.
+
+## Pemeriksaan
+
+```powershell
+flutter analyze
+flutter test
 ```
 
-## Alur yang tersedia
+Hasil baseline aktual dicatat di [docs/VERIFICATION.md](docs/VERIFICATION.md). Repository ini tidak mengklaim pemeriksaan Flutter lulus ketika toolchain tidak tersedia pada environment verifikasi.
 
-- Onboarding, pilihan peran, pendaftaran dan masuk melalui Firebase Authentication.
-- Profil mahasiswa dan kebutuhan tim pribadi tersimpan di Cloud Firestore.
-- Beranda, jelajahi lomba, detail lomba, bentuk tim, dan daftar tim.
-- Rekomendasi serta detail kandidat menggunakan data contoh. Skor, portofolio, dan undangan diberi label simulasi. Simulasi undangan tidak mengirim pesan atau menambahkan anggota.
+## Build dan deployment
 
-## Pengerjaan melalui Codex Cloud
+- APK debug dan release lokal berhasil dibuat; lihat `docs/VERIFICATION.md`.
+- Konfigurasi signing release belum final.
+- Proyek ini tidak menjalankan Firebase Hosting; backend aplikasi Flutter menggunakan Supabase.
+- Remote Git belum disetel oleh proses pembuatan repository ini.
 
-Hubungkan repository ini ke environment privat, lalu siapkan Flutter dan jalankan pemeriksaan di atas. Tes widget dapat berjalan tanpa login akun Firebase atau deployment backend. Beberapa tes gambar memakai acuan PNG dari pengembangan Windows; perbedaan rasterisasi font di sistem lain perlu ditinjau sebelum memperbarui gambar acuan.
+Jika nanti sudah memiliki repository remote resmi:
 
-Menjalankan tes di cloud tidak mengubah aplikasi yang sudah terpasang di laptop. Perubahan kode perlu disinkronkan kembali, lalu aplikasi dijalankan ulang untuk diperiksa di emulator Android lokal.
+```powershell
+$repositoryUrl = Read-Host 'Masukkan URL repository resmi'
+git remote add origin $repositoryUrl
+git push -u origin main
+```
 
-## Firebase dan email
+Gunakan hanya URL dan akun yang telah disetujui pemilik proyek.
 
-Konfigurasi SDK klien Firebase termasuk dalam proyek untuk menjalankan aplikasi. Izin data tetap ditentukan oleh autentikasi dan security rules. Berkas aturan berada di `backend/profile/` dan `backend/team-needs/`; jangan menerapkan atau melonggarkan aturan sebagai bagian dari setup lingkungan pengembangan.
+## Dokumentasi
 
-Backend verifikasi kode email enam digit di `backend/email-verification/` masih belum di-deploy. Build normal memakai alur tautan email yang sudah tersedia. SMTP, billing, deployment, dan pengiriman email nyata memerlukan penyiapan tersendiri; baca README pada folder tersebut.
-
-Jangan masukkan akun layanan, kunci privat, password SMTP, berkas `.env`, atau keystore ke Git. Cadangan lokal, hasil build, cache dan konfigurasi khusus komputer dikecualikan melalui `.gitignore`.
+- [Status fitur](docs/FEATURE_STATUS.md)
+- [Cara menjalankan](docs/SETUP.md)
+- [Konfigurasi Supabase](docs/SUPABASE.md)
+- [Arsitektur](docs/ARCHITECTURE.md)
+- [Panduan screenshot](docs/screenshots/README.md)
+- [Baseline verifikasi](docs/VERIFICATION.md)

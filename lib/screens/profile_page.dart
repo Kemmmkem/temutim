@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/student_profile.dart';
 import '../services/account_service.dart';
@@ -27,21 +28,28 @@ class ProfilePage extends StatefulWidget {
     this.repository,
     this.drafts,
     this.onSaved,
+    this.onRestored,
     this.onHome,
+    this.editingExisting = false,
+    this.onCancel,
   });
   final AccountUser user;
   final String initialNim;
   final ProfileRepository? repository;
   final ProfileDraftStore? drafts;
   final ValueChanged<StudentProfile>? onSaved;
+  final void Function(StudentProfile saved, bool hasDraft)? onRestored;
   final VoidCallback? onHome;
+  final bool editingExisting;
+  final VoidCallback? onCancel;
   @override
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
 class _ProfilePageState extends State<ProfilePage> {
   late final ProfileRepository _repository =
-      widget.repository ?? FirebaseProfileRepository();
+      widget.repository ??
+      SupabaseProfileRepository(client: Supabase.instance.client);
   late final ProfileDraftStore _drafts =
       widget.drafts ?? LocalProfileDraftStore();
   final _experience = TextEditingController();
@@ -49,11 +57,15 @@ class _ProfilePageState extends State<ProfilePage> {
   late String _name = widget.user.name, _nim = widget.initialNim;
   String _program = '';
   final Set<String> _skills = {}, _interests = {};
-  Map<String, dynamic>? _portfolio;
-  PortfolioSelection? _file;
+  Map<String, dynamic>? _certificate, _portfolio;
+  PortfolioSelection? _certificateFile, _file;
   bool _busy = false, _picking = false, _edited = false, _loading = true;
   String? _message;
   String? _loadError;
+  bool get _hasCertificate => _certificateFile != null || _certificate != null;
+  bool get _canSave =>
+      _value.isComplete &&
+      (!_hasCertificate || _experience.text.trim().isNotEmpty);
   String? get _identityHint => RegExp(r'^\d{5,20}$').hasMatch(_nim)
       ? null
       : 'Lengkapi NIM: ketuk kartu namamu di atas.';
@@ -70,6 +82,7 @@ class _ProfilePageState extends State<ProfilePage> {
     skillIds: _skills.toList(),
     interestIds: _interests.toList(),
     experience: _experience.text,
+    certificate: _certificate,
     portfolio: _portfolio,
     draftFields: _dirtyFields.toList(),
   );
@@ -112,6 +125,7 @@ class _ProfilePageState extends State<ProfilePage> {
             saved ??
             StudentProfile(fullName: widget.user.name, nim: widget.initialNim);
         setState(() => _apply(_value.mergeDraftOver(base)));
+        if (saved != null) widget.onRestored?.call(saved, _edited);
       }
     } catch (_) {
       if (mounted) {
@@ -139,6 +153,7 @@ class _ProfilePageState extends State<ProfilePage> {
       ..clear()
       ..addAll(value.interestIds.where(competitionInterests.containsKey));
     _experience.text = value.experience;
+    _certificate = value.certificate;
     _portfolio = value.portfolio;
   }
 
@@ -229,56 +244,7 @@ class _ProfilePageState extends State<ProfilePage> {
     nim.dispose();
   }
 
-  Future<void> _chooseProgram() async {
-    if (_readOnly) return;
-    FocusScope.of(context).unfocus();
-    final result = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Text(
-                    'Program studi',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      color: _ink,
-                    ),
-                  ),
-                ),
-                for (final option in programStudies.entries)
-                  ListTile(
-                    title: Text(
-                      option.value,
-                      style: const TextStyle(color: _ink),
-                    ),
-                    trailing: _program == option.key
-                        ? const Icon(Icons.check, color: _red)
-                        : null,
-                    onTap: () => Navigator.pop(context, option.key),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (result != null && mounted) {
-      _change({'programStudyId'}, () => _program = result);
-    }
-  }
-
-  Future<void> _pickFile() async {
+  Future<void> _pickFile({required bool certificate}) async {
     if (_readOnly || _picking) return;
     FocusScope.of(context).unfocus();
     setState(() => _picking = true);
@@ -305,7 +271,15 @@ class _ProfilePageState extends State<ProfilePage> {
         bytes.add(chunk);
       }
       final file = PortfolioSelection.checked(picked.name, bytes.takeBytes());
-      if (mounted) _change({}, () => _file = file);
+      if (mounted) {
+        _change({}, () {
+          if (certificate) {
+            _certificateFile = file;
+          } else {
+            _file = file;
+          }
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -321,7 +295,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _save() async {
-    if (_busy || _picking || _loading || !_value.isComplete) {
+    if (_busy || _picking || _loading || !_canSave) {
       return;
     }
     FocusScope.of(context).unfocus();
@@ -332,11 +306,17 @@ class _ProfilePageState extends State<ProfilePage> {
     });
     StudentProfile? acknowledged;
     try {
-      final result = await _repository.save(widget.user, _value, _file);
+      final result = await _repository.save(
+        widget.user,
+        _value,
+        _file,
+        _certificateFile,
+      );
       if (!mounted) return;
       setState(() {
         _apply(result);
         _loadError = null;
+        _certificateFile = null;
         _file = null;
         _error = false;
         _message = 'Profil berhasil disimpan.';
@@ -388,7 +368,12 @@ class _ProfilePageState extends State<ProfilePage> {
   );
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
+    canPop: !_busy && !_picking && !widget.editingExisting,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop && !_busy && !_picking && widget.editingExisting) {
+        widget.onCancel?.call();
+      }
+    },
     child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: entryOverlay,
       child: Scaffold(
@@ -449,6 +434,21 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                   ),
                 ),
+                if (widget.editingExisting)
+                  Positioned(
+                    left: 24 * s,
+                    top: contentTop - 56 * s,
+                    child: IconButton(
+                      tooltip: 'Kembali ke profil',
+                      onPressed: _busy || _picking ? null : widget.onCancel,
+                      icon: Image.asset(
+                        'assets/temutim/detail-back.png',
+                        width: 20 * s,
+                        height: 20 * s,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
                 Positioned(
                   left: 0,
                   right: 0,
@@ -478,7 +478,9 @@ class _ProfilePageState extends State<ProfilePage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'Lengkapi profil',
+                            widget.editingExisting
+                                ? 'Edit profil'
+                                : 'Lengkapi profil',
                             style: _text(
                               28,
                               36,
@@ -488,7 +490,9 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                           SizedBox(height: 8 * s),
                           Text(
-                            'Skill dan minatmu membantu tim\nmenemukan anggota yang sesuai.',
+                            widget.editingExisting
+                                ? 'Perbarui skill, minat lomba, dan portofolio yang ingin kamu tampilkan.'
+                                : 'Skill dan minatmu membantu tim\nmenemukan anggota yang sesuai.',
                             style: _text(14, 22, s, color: _muted),
                           ),
                           SizedBox(height: 16 * s),
@@ -567,68 +571,85 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                           SizedBox(height: 8 * s),
                           Semantics(
-                            button: true,
+                            key: const ValueKey('profile-program'),
                             label: 'Pilih program studi',
-                            child: Material(
-                              color: _surface,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(28 * s),
-                                side: const BorderSide(color: _border),
+                            child: DropdownButtonFormField<String>(
+                              key: ValueKey(
+                                'profile-program-dropdown-$_program',
                               ),
-                              child: InkWell(
-                                key: const ValueKey('profile-program'),
-                                onTap: _busy ? null : _chooseProgram,
-                                borderRadius: BorderRadius.circular(28 * s),
-                                child: Container(
-                                  constraints: BoxConstraints(
-                                    minHeight: 56 * s,
+                              initialValue: _program.isEmpty ? null : _program,
+                              isExpanded: true,
+                              menuMaxHeight: 300 * s,
+                              borderRadius: BorderRadius.circular(18 * s),
+                              dropdownColor: Colors.white,
+                              icon: _icon('chevron', 20 * s),
+                              hint: Text(
+                                'Pilih program studi',
+                                style: _text(
+                                  14,
+                                  20,
+                                  s,
+                                  color: const Color(0xFF858992),
+                                ),
+                              ),
+                              items: [
+                                for (final option in programStudies.entries)
+                                  DropdownMenuItem<String>(
+                                    value: option.key,
+                                    child: Text(
+                                      option.value,
+                                      style: _text(14, 20, s),
+                                    ),
                                   ),
-                                  padding: EdgeInsets.fromLTRB(
-                                    20 * s,
-                                    12 * s,
-                                    16 * s,
-                                    12 * s,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          programStudies[_program] ??
-                                              'Pilih program studi',
-                                          style: _text(
-                                            14,
-                                            20,
-                                            s,
-                                            color: _program.isEmpty
-                                                ? const Color(0xFF858992)
-                                                : _ink,
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(width: 8 * s),
-                                      _icon('chevron', 20 * s),
-                                    ],
-                                  ),
+                              ],
+                              onChanged: _readOnly
+                                  ? null
+                                  : (value) {
+                                      if (value != null) {
+                                        _change({
+                                          'programStudyId',
+                                        }, () => _program = value);
+                                      }
+                                    },
+                              style: _text(14, 20, s),
+                              decoration: InputDecoration(
+                                filled: true,
+                                fillColor: _surface,
+                                contentPadding: EdgeInsets.fromLTRB(
+                                  20 * s,
+                                  17 * s,
+                                  16 * s,
+                                  17 * s,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(28 * s),
+                                  borderSide: const BorderSide(color: _border),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(28 * s),
+                                  borderSide: const BorderSide(color: _border),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(28 * s),
+                                  borderSide: const BorderSide(color: _red),
+                                ),
+                                disabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(28 * s),
+                                  borderSide: const BorderSide(color: _border),
                                 ),
                               ),
                             ),
                           ),
                           SizedBox(height: 20 * s),
-                          _choices(
-                            'Skill yang kamu punya',
-                            'Pilih yang bisa kamu kontribusikan.',
-                            profileSkills,
-                            _skills,
-                            3,
-                            s,
-                          ),
+                          _skillChoices(s),
                           SizedBox(height: 20 * s),
                           _choices(
                             'Minat lomba',
-                            'Pilih minat lombamu.',
+                            'Pilih maksimal 4',
                             competitionInterests,
                             _interests,
                             2,
+                            4,
                             s,
                           ),
                           SizedBox(height: 20 * s),
@@ -681,6 +702,50 @@ class _ProfilePageState extends State<ProfilePage> {
                             'Lengkapi prodi, skill, dan minat lombamu.\nPengalaman dan portofolio bisa ditambahkan nanti.',
                             style: _text(12, 18, s, color: _muted),
                           ),
+                          if (_experience.text.trim().isNotEmpty ||
+                              _certificateFile != null ||
+                              _certificate != null) ...[
+                            SizedBox(height: 20 * s),
+                            Text(
+                              'Bukti pengalaman · opsional',
+                              style: _text(13, 20, s, weight: FontWeight.w600),
+                            ),
+                            SizedBox(height: 4 * s),
+                            Text(
+                              'Sertifikat harus sesuai dengan pengalaman yang ditulis.',
+                              style: _text(12, 18, s, color: _muted),
+                            ),
+                            SizedBox(height: 8 * s),
+                            if (_certificateFile == null &&
+                                _certificate == null)
+                              _upload(
+                                s,
+                                key: const ValueKey(
+                                  'profile-certificate-upload',
+                                ),
+                                label: 'Unggah sertifikat',
+                                onTap: () => _pickFile(certificate: true),
+                              )
+                            else
+                              _attachment(
+                                s,
+                                file: _certificateFile,
+                                metadata: _certificate,
+                                fallbackName: 'Sertifikat',
+                                removeTooltip: 'Hapus sertifikat',
+                                onRemove: () => _change({'certificate'}, () {
+                                  _certificateFile = null;
+                                  _certificate = null;
+                                }),
+                              ),
+                            if (_experience.text.trim().isEmpty) ...[
+                              SizedBox(height: 8 * s),
+                              Text(
+                                'Isi kembali pengalaman atau hapus sertifikat sebelum menyimpan.',
+                                style: _text(12, 18, s, color: _red),
+                              ),
+                            ],
+                          ],
                           SizedBox(height: 20 * s),
                           Text(
                             'Portofolio · opsional',
@@ -688,9 +753,24 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                           SizedBox(height: 8 * s),
                           if (_file == null && _portfolio == null)
-                            _upload(s)
+                            _upload(
+                              s,
+                              key: const ValueKey('profile-portfolio-upload'),
+                              label: 'Unggah file',
+                              onTap: () => _pickFile(certificate: false),
+                            )
                           else
-                            _attachment(s),
+                            _attachment(
+                              s,
+                              file: _file,
+                              metadata: _portfolio,
+                              fallbackName: 'Portofolio',
+                              removeTooltip: 'Hapus portofolio',
+                              onRemove: () => _change({'portfolio'}, () {
+                                _file = null;
+                                _portfolio = null;
+                              }),
+                            ),
                         ],
                       ),
                     ),
@@ -780,10 +860,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(28 * s),
                             gradient:
-                                !_busy &&
-                                    !_loading &&
-                                    !_picking &&
-                                    _value.isComplete
+                                !_busy && !_loading && !_picking && _canSave
                                 ? const LinearGradient(
                                     colors: [
                                       Color(0xFFB91C37),
@@ -797,10 +874,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           child: FilledButton(
                             key: const ValueKey('profile-save'),
                             onPressed:
-                                _busy ||
-                                    _loading ||
-                                    _picking ||
-                                    !_value.isComplete
+                                _busy || _loading || _picking || !_canSave
                                 ? null
                                 : _save,
                             style: FilledButton.styleFrom(
@@ -840,6 +914,7 @@ class _ProfilePageState extends State<ProfilePage> {
     Map<String, String> options,
     Set<String> selected,
     int columns,
+    int maxSelections,
     double s,
   ) {
     final entries = options.entries.toList();
@@ -848,7 +923,10 @@ class _ProfilePageState extends State<ProfilePage> {
       children: [
         Text(title, style: _text(13, 20, s, weight: FontWeight.w600)),
         SizedBox(height: 6 * s),
-        Text(helper, style: _text(12, 18, s, color: _muted)),
+        Text(
+          '$helper · Terpilih ${selected.length}/$maxSelections',
+          style: _text(12, 18, s, color: _muted),
+        ),
         SizedBox(height: 8 * s),
         for (var row = 0; row < (entries.length / columns).ceil(); row++) ...[
           if (row > 0) SizedBox(height: 8 * s),
@@ -859,53 +937,16 @@ class _ProfilePageState extends State<ProfilePage> {
                 Expanded(
                   child: Builder(
                     builder: (context) {
-                      final option = entries[row * columns + col];
-                      final active = selected.contains(option.key);
-                      return Semantics(
-                        button: true,
-                        selected: active,
-                        child: Material(
-                          color: active ? _pink : _surface,
-                          shape: StadiumBorder(
-                            side: BorderSide(color: active ? _red : _border),
-                          ),
-                          child: InkWell(
-                            onTap: _busy
-                                ? null
-                                : () => _change(
-                                    {
-                                      identical(selected, _skills)
-                                          ? 'skillIds'
-                                          : 'interestIds',
-                                    },
-                                    () {
-                                      selected.contains(option.key)
-                                          ? selected.remove(option.key)
-                                          : selected.add(option.key);
-                                    },
-                                  ),
-                            customBorder: const StadiumBorder(),
-                            child: Container(
-                              constraints: BoxConstraints(minHeight: 36 * s),
-                              alignment: Alignment.center,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6 * s,
-                                vertical: 8 * s,
-                              ),
-                              child: Text(
-                                option.value,
-                                textAlign: TextAlign.center,
-                                style: _text(
-                                  12,
-                                  18,
-                                  s,
-                                  color: active ? _red : _muted,
-                                  weight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                      final index = row * columns + col;
+                      if (index >= entries.length) return const SizedBox();
+                      final option = entries[index];
+                      return _choiceChip(
+                        option.key,
+                        option.value,
+                        selected,
+                        'interestIds',
+                        maxSelections,
+                        s,
                       );
                     },
                   ),
@@ -918,13 +959,109 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _upload(double s) => CustomPaint(
+  Widget _skillChoices(double s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        'Skill yang kamu punya',
+        style: _text(13, 20, s, weight: FontWeight.w600),
+      ),
+      SizedBox(height: 6 * s),
+      Text(
+        'Pilih maksimal 6 · Terpilih ${_skills.length}/6',
+        style: _text(12, 18, s, color: _muted),
+      ),
+      SizedBox(height: 12 * s),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final width = (constraints.maxWidth - 8 * s) / 2;
+          return Wrap(
+            spacing: 8 * s,
+            runSpacing: 8 * s,
+            children: [
+              for (final skill in profileSkills.entries)
+                SizedBox(
+                  width: width,
+                  child: _choiceChip(
+                    skill.key,
+                    skill.value,
+                    _skills,
+                    'skillIds',
+                    6,
+                    s,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ],
+  );
+
+  Widget _choiceChip(
+    String id,
+    String label,
+    Set<String> selected,
+    String field,
+    int maxSelections,
+    double s,
+  ) {
+    final active = selected.contains(id);
+    final locked = !active && selected.length >= maxSelections;
+    return Semantics(
+      button: true,
+      selected: active,
+      enabled: !_busy && !locked,
+      child: Material(
+        color: active ? _pink : _surface,
+        shape: StadiumBorder(side: BorderSide(color: active ? _red : _border)),
+        child: InkWell(
+          onTap: _busy || locked
+              ? null
+              : () => _change({field}, () {
+                  selected.contains(id)
+                      ? selected.remove(id)
+                      : selected.add(id);
+                }),
+          customBorder: const StadiumBorder(),
+          child: Container(
+            constraints: BoxConstraints(minHeight: 36 * s),
+            alignment: Alignment.center,
+            padding: EdgeInsets.symmetric(horizontal: 10 * s, vertical: 8 * s),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: _text(
+                12,
+                18,
+                s,
+                color: active
+                    ? _red
+                    : locked
+                    ? _muted.withValues(alpha: .45)
+                    : _muted,
+                weight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _upload(
+    double s, {
+    required Key key,
+    required String label,
+    required VoidCallback onTap,
+  }) => CustomPaint(
+    key: key,
     foregroundPainter: _DashedOutline(16 * s),
     child: Material(
       color: _pink,
       borderRadius: BorderRadius.circular(16 * s),
       child: InkWell(
-        onTap: _busy || _picking ? null : _pickFile,
+        onTap: _busy || _picking ? null : onTap,
         borderRadius: BorderRadius.circular(16 * s),
         child: Container(
           constraints: BoxConstraints(minHeight: 112 * s),
@@ -934,7 +1071,7 @@ class _ProfilePageState extends State<ProfilePage> {
               _icon('upload', 20 * s),
               SizedBox(height: 8 * s),
               Text(
-                _picking ? 'Membuka file…' : 'Unggah file',
+                _picking ? 'Membuka file…' : label,
                 style: _text(14, 20, s, color: _red, weight: FontWeight.w600),
               ),
               SizedBox(height: 4 * s),
@@ -948,8 +1085,15 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     ),
   );
-  Widget _attachment(double s) {
-    final name = _file?.name ?? _portfolio?['name'] as String? ?? 'Portofolio';
+  Widget _attachment(
+    double s, {
+    required PortfolioSelection? file,
+    required Map<String, dynamic>? metadata,
+    required String fallbackName,
+    required String removeTooltip,
+    required VoidCallback onRemove,
+  }) {
+    final name = file?.name ?? metadata?['name'] as String? ?? fallbackName;
     return Container(
       padding: EdgeInsets.fromLTRB(16 * s, 12 * s, 4 * s, 12 * s),
       decoration: BoxDecoration(
@@ -971,22 +1115,15 @@ class _ProfilePageState extends State<ProfilePage> {
                   style: _text(14, 20, s, weight: FontWeight.w600),
                 ),
                 Text(
-                  _file != null
-                      ? 'Siap diunggah saat simpan'
-                      : 'File tersimpan',
+                  file != null ? 'Siap diunggah saat simpan' : 'File tersimpan',
                   style: _text(12, 18, s, color: _muted),
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: 'Hapus lampiran',
-            onPressed: _busy
-                ? null
-                : () => _change({'portfolio'}, () {
-                    _file = null;
-                    _portfolio = null;
-                  }),
+            tooltip: removeTooltip,
+            onPressed: _busy ? null : onRemove,
             icon: _icon('trash', 20 * s),
           ),
         ],

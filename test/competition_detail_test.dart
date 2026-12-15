@@ -38,7 +38,7 @@ void main() {
         tester.getTopLeft(find.byKey(const ValueKey('detail-create-team'))),
         before,
       );
-      await tester.tap(find.text('Bentuk Tim'));
+      await tester.tap(find.text('Cari tim'));
       await tester.pumpAndSettle();
       expect(find.text('Bangun timmu.'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Nama tim kamu'), findsOneWidget);
@@ -95,7 +95,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Penulisan'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      expect(find.text('Bentuk Tim').hitTestable(), findsOneWidget);
+      expect(find.text('Cari tim').hitTestable(), findsOneWidget);
     },
   );
 }
